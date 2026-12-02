@@ -42,6 +42,26 @@
   .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:center;}
   .inline-msg{margin-top:10px;font-size:12px;padding:8px 12px;border-radius:6px;background:var(--red-dim);color:var(--red);}
 
+  /* Team tabs (Add Team on the right of the same row) */
+  .tabbar{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin:0 0 -1px 0;position:relative;z-index:1;}
+  .tabs{display:flex;gap:4px;flex-wrap:wrap;flex:1;min-width:0;}
+  .tab{display:inline-flex;align-items:center;gap:8px;max-width:220px;padding:8px 12px;border:1px solid var(--border);border-bottom:none;border-radius:8px 8px 0 0;background:#e7e9ed;color:var(--sub);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;}
+  .tab:hover{background:#eef1f8;color:var(--text);}
+  .tab.active{background:var(--panel);color:var(--steel);border-color:var(--border);box-shadow:inset 0 3px 0 var(--steel);}
+  .tab .tlabel{overflow:hidden;text-overflow:ellipsis;}
+  .tab .tx{border:none;background:transparent;color:inherit;font-size:15px;line-height:1;padding:0 2px;cursor:pointer;opacity:.55;}
+  .tab .tx:hover{opacity:1;color:var(--red);}
+  .tabbar .btn{margin-bottom:4px;flex-shrink:0;}
+
+  /* Date (left) / Buyer (center) row above the table */
+  .meta-row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;margin-bottom:12px;}
+  .meta-row .field{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;}
+  .meta-row .f-date{justify-self:start;}
+  .meta-row .f-buyer{justify-self:center;}
+  .meta-row input[type=date], .meta-row select{border:1px solid var(--border);background:#fff;border-radius:6px;padding:7px 10px;font-size:14px;color:var(--text);outline:none;}
+  .meta-row select{min-width:170px;}
+  .meta-row input:focus, .meta-row select:focus{border-color:var(--steel);box-shadow:0 0 0 2px rgba(47,111,237,.2);}
+
   .sheet-wrap{overflow:auto;-webkit-overflow-scrolling:touch;}
   table.sheet{border-collapse:collapse;width:100%;min-width:760px;table-layout:fixed;background:#fff;}
   table.sheet th, table.sheet td{border:1px solid #000;padding:0;vertical-align:middle;}
@@ -57,12 +77,14 @@
   table.sheet tr.band-1 td.cell{background:#fff;}
   table.sheet tr.gstart td.cell{border-top:2px solid #000;}
   table.sheet td.num{text-align:center;font-size:14px;}
-  table.sheet td.sec{background:#fff !important;}
-  table.sheet td.sec textarea, table.sheet td.fnd textarea{
+  table.sheet td.sec{background:#fff !important;padding:4px;}
+  table.sheet td.sec select{width:100%;border:1px solid transparent;background:transparent;font-size:14px;text-align:center;text-align-last:center;outline:none;padding:6px 2px;cursor:pointer;border-radius:4px;}
+  table.sheet td.sec select:hover{border-color:var(--border);}
+  table.sheet td.sec select:focus{background:#f4f8ff;box-shadow:inset 0 0 0 2px var(--steel);}
+  table.sheet td.fnd textarea{
     width:100%;border:none;background:transparent;font-size:14px;line-height:1.4;resize:none;outline:none;
     padding:6px 10px;display:block;overflow:hidden;min-height:43px;
   }
-  table.sheet td.sec textarea{text-align:center;}
   table.sheet textarea:focus{background:#f4f8ff;box-shadow:inset 0 0 0 2px var(--steel);}
   table.sheet td.pho{padding:4px;}
   .photo-grid{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;align-items:center;}
@@ -91,10 +113,14 @@
     #app{padding:12px 10px 40px;}
     .app-header{height:auto;min-height:56.7px;padding:10px 14px;font-size:15px;line-height:1.25;flex-wrap:wrap;}
     .header-right{margin-left:auto;}
+    .meta-row{grid-template-columns:auto 1fr;}
+    .meta-row .f-buyer{justify-self:end;}
+    .meta-row select{min-width:130px;}
+    .tab{padding:7px 9px;font-size:12px;max-width:140px;}
   }
 
   @media print{
-    body{background:#fff;} .app-header,.toolbar,.delcol,.photo-btns,.px,.badge{display:none !important;}
+    body{background:#fff;} .app-header,.toolbar,.delcol,.photo-btns,.px,.badge,.tabbar{display:none !important;}
     .panel{border:none;box-shadow:none;padding:0;}
   }
 </style>
@@ -116,26 +142,60 @@ const SAVE_DELAY_MS = 1200;
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const NOT_CONFIGURED = !GAS_API_URL || GAS_API_URL.indexOf('PASTE_YOUR') === 0;
 
+const BUYERS = ['A&F','AEO',"Pink/Carter's",'CostCo','Duluth/Cotton-On','Target','F6 Uniqlo','F7 Uniqlo','Wal-Mart','Lab'];
+const SECTIONS = ['Fabric Unloading','Warehouse','ACC warehouse','CAD','Cutting','Sample Room','Sewing Line','Endline QC','Ironing','Finishing QC','Tagging','MD','Folding','Packing','Drying Room','Carton Storage','Mezzanine Floor','Stain Removal Room','Mending Room','QA Room','Mechanic Room','Loading','Lab','Other'];
+
 function uid(){ return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,7); }
 function esc(s){
   return (s===undefined||s===null?'':String(s)).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
-function defaultTitle(){
+function defaultTitle(){ return 'Factory Checking Recap'; }
+function todayISO(){
   const d = new Date();
-  return 'Factory Checking Recap_' + MONTHS[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear();
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+function fmtDate(iso){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  return m ? MONTHS[+m[2]-1] + ' ' + (+m[3]) + ', ' + m[1] : '';
 }
 function newRow(gid, section){ return { id: uid(), gid: gid || uid(), section: section || '', finding:'', photos:[] }; }
+function newPage(){ return { id: uid(), buyer:'', rows:[newRow()] }; }
 function photoSrc(fileId, size){ return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(fileId) + '&sz=w' + (size || 600); }
 
 let state = {
   loaded:false, loading:true, loadError:'',
-  title:'', rows:[],
+  title:'', date:'', pages:[], activeId:null,
   pending:{},            // rowId -> [{tmp, src}] photos currently uploading
-  error:'', confirmDeleteId:null, viewerSrc:null,
+  error:'', confirmDeleteId:null, confirmPageId:null, viewerSrc:null,
   status:{ kind:'ok', text:'' }
 };
 let photoTargetId = null;
+const localPhotos = {};   // fileId -> local data URL, so a new photo shows instantly and never flashes blank
 let dirty = false, saving = false, saveTimer = null;
+
+function cur(){ return state.pages.find(p=>p.id===state.activeId) || state.pages[0]; }
+function findRow(id){
+  for(const p of state.pages){ const r = p.rows.find(x=>x.id===id); if(r) return r; }
+  return null;
+}
+
+/* Turn server data into the app model. Old data (single table, no pages) becomes one page. */
+function normalize(d){
+  d = d || {};
+  const mapRows = rows => (Array.isArray(rows) && rows.length) ? rows.map(r => ({
+    id: r.id || uid(), gid: r.gid || uid(), section: r.section || '', finding: r.finding || '',
+    photos: Array.isArray(r.photos) ? r.photos : []
+  })) : [newRow()];
+  let pages;
+  if(Array.isArray(d.pages) && d.pages.length){
+    pages = d.pages.map(p => ({ id: p.id || uid(), buyer: p.buyer || '', rows: mapRows(p.rows) }));
+  }else{
+    pages = [{ id:'p-main', buyer: d.buyer || '', rows: mapRows(d.rows) }];
+  }
+  // drop the date that older versions appended to the title
+  const title = String(d.title || '').replace(/_[A-Za-z]{3} \d{1,2}, \d{4}$/, '') || defaultTitle();
+  return { title, date: d.date || todayISO(), pages };
+}
 
 /* ---------- API ---------- */
 async function api(payload){
@@ -157,22 +217,18 @@ function setStatus(kind, text){
   const el = document.getElementById('syncPill');
   if(el) el.innerHTML = text ? `<span class="dot ${kind}"></span>${esc(text)}` : '';
 }
-function nowTime(){ return new Date().toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit', second:'2-digit'}); }
 
 /* ---------- Load / save ---------- */
 async function loadData(){
   state.loading = true; state.loadError = ''; render();
   try{
     const out = await api({ action:'getData' });
-    const d = out.data || {};
-    state.title = d.title || defaultTitle();
-    state.rows = (Array.isArray(d.rows) && d.rows.length) ? d.rows.map(r => ({
-      id: r.id || uid(), gid: r.gid || uid(), section: r.section || '', finding: r.finding || '',
-      photos: Array.isArray(r.photos) ? r.photos : []
-    })) : [newRow()];
+    const m = normalize(out.data);
+    state.title = m.title; state.date = m.date; state.pages = m.pages;
+    state.activeId = m.pages[0].id;
     state.loaded = true;
     dirty = false;
-    setStatus('ok', '');
+    setStatus('ok', 'Synced');
   }catch(e){
     state.loadError = 'Could not load data: ' + e.message;
   }
@@ -185,26 +241,26 @@ function scheduleSave(){
   dirty = true;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flushSave, SAVE_DELAY_MS);
-  setStatus('pending', 'Unsaved changes...');
+  setStatus('pending', 'Unsynced change');
 }
 
 async function flushSave(){
   if(!state.loaded || saving || !dirty) return;
   saving = true; dirty = false;
-  setStatus('saving', 'Saving...');
+  setStatus('saving', 'Syncing...');
   let ok = true;
   try{
-    await api({ action:'saveData', data:{ title: state.title, rows: state.rows } });
+    await api({ action:'saveData', data:{ title: state.title, date: state.date, pages: state.pages } });
   }catch(e){
     ok = false; dirty = true;
-    setStatus('err', 'Save failed - retrying...');
+    setStatus('err', 'Sync failed - retrying...');
     clearTimeout(saveTimer);
     saveTimer = setTimeout(flushSave, 5000);
   }
   saving = false;
   if(ok){
     if(dirty){ flushSave(); }
-    else setStatus('ok', 'Saved');
+    else setStatus('ok', 'Synced');
   }
 }
 
@@ -213,8 +269,8 @@ const POLL_MS = 8000;
 let polling = false;
 function busy(){
   const ae = document.activeElement;
-  const typing = ae && (ae.tagName==='TEXTAREA' || ae.tagName==='INPUT');
-  return dirty || saving || pendingCount() > 0 || typing || state.confirmDeleteId || state.viewerSrc;
+  const typing = ae && (ae.tagName==='TEXTAREA' || ae.tagName==='INPUT' || ae.tagName==='SELECT');
+  return dirty || saving || pendingCount() > 0 || typing || state.confirmDeleteId || state.confirmPageId || state.viewerSrc;
 }
 async function pollData(){
   if(NOT_CONFIGURED || !state.loaded || polling || document.hidden || busy()) return;
@@ -222,14 +278,10 @@ async function pollData(){
   try{
     const out = await api({ action:'getData' });
     if(busy()) return;                       // user started editing while we were fetching
-    const d = out.data || {};
-    const title = d.title || state.title;
-    const rows = (Array.isArray(d.rows) && d.rows.length) ? d.rows.map(r => ({
-      id: r.id || uid(), gid: r.gid || uid(), section: r.section || '', finding: r.finding || '',
-      photos: Array.isArray(r.photos) ? r.photos : []
-    })) : state.rows;
-    if(JSON.stringify({ t:title, r:rows }) !== JSON.stringify({ t:state.title, r:state.rows })){
-      state.title = title; state.rows = rows;
+    const m = normalize(out.data);
+    if(JSON.stringify({ t:m.title, d:m.date, p:m.pages }) !== JSON.stringify({ t:state.title, d:state.date, p:state.pages })){
+      state.title = m.title; state.date = m.date; state.pages = m.pages;
+      if(!state.pages.some(p=>p.id===state.activeId)) state.activeId = state.pages[0].id;
       render();
     }
   }catch(e){ /* ignore, try again next tick */ }
@@ -271,8 +323,8 @@ async function handleFiles(files){
       (state.pending[rowId] = state.pending[rowId] || []).push({ tmp, src: dataUrl });
       render();
       const out = await api({ action:'uploadPhoto', dataUrl });
-      const row = state.rows.find(r=>r.id===rowId);
-      if(row){ row.photos.push(out.fileId); scheduleSave(); }
+      const row = findRow(rowId);
+      if(row){ localPhotos[out.fileId] = dataUrl; row.photos.push(out.fileId); scheduleSave(); }
       else api({ action:'deletePhoto', fileId: out.fileId }).catch(()=>{});
     }catch(e){
       state.error = 'Photo upload failed: ' + e.message;
@@ -284,13 +336,22 @@ async function handleFiles(files){
 
 function pendingCount(){ return Object.values(state.pending).reduce((n,a)=>n+a.length, 0); }
 
-/* ---------- Rows ---------- */
+/* ---------- Rows / teams ---------- */
 function addRow(newSection){
-  const last = state.rows[state.rows.length-1];
-  state.rows.push(newSection || !last ? newRow() : newRow(last.gid, last.section));
+  const rows = cur().rows;
+  const last = rows[rows.length-1];
+  rows.push(newSection || !last ? newRow() : newRow(last.gid, last.section));
   scheduleSave(); render();
   const tas = document.querySelectorAll('textarea.f-fnd');
   if(tas.length) tas[tas.length-1].focus();
+}
+
+function addTeam(){
+  const p = newPage();
+  state.pages.push(p);
+  state.activeId = p.id;
+  scheduleSave(); render();
+  const b = document.getElementById('buyerSel'); if(b) b.focus();
 }
 
 function autosize(el){ el.style.height='auto'; el.style.height = Math.max(43, el.scrollHeight) + 'px'; applyScroll(); }
@@ -310,7 +371,7 @@ function applyScroll(){
   wrap.style.maxHeight = (h + 2) + 'px';
 }
 
-/* ---------- Export Excel (same layout as the "Pre-Visiting Finding" template) ---------- */
+/* ---------- Export Excel (same layout as the "Pre-Visiting Finding" template, one sheet per team tab) ---------- */
 async function fetchPhoto(fileId){
   // 1) via Apps Script (no CORS issue)
   try{
@@ -341,119 +402,131 @@ async function fetchPhoto(fileId){
   return null;
 }
 
+function sheetName(page, idx, used){
+  let base = (page.buyer || ('Team ' + (idx+1))).replace(/[\\\/\?\*\[\]:]/g, '-').slice(0, 28) || ('Team ' + (idx+1));
+  let name = base, n = 2;
+  while(used.has(name.toLowerCase())){ name = base.slice(0, 26) + ' ' + n; n++; }
+  used.add(name.toLowerCase());
+  return name;
+}
+
+function buildSheet(wb, page, name, imgs){
+  const rows = page.rows;
+  const ws = wb.addWorksheet(name, {
+    pageSetup:{ paperSize:9, orientation:'portrait', fitToPage:true, fitToWidth:1, fitToHeight:0,
+      margins:{ left:0.39, right:0.39, top:0.39, bottom:0.39, header:0.31, footer:0.31 } }
+  });
+  ws.columns = [{ width:6.14 }, { width:12.14 }, { width:45.57 }, { width:31.14 }];
+  const COL_D_PX = 31.14*7 + 5, BOX_H = 87, GAP = 3;
+  const FONT = { name:'Calibri', size:11 };
+  const thin = { style:'thin', color:{argb:'FF000000'} }, med = { style:'medium', color:{argb:'FF000000'} };
+
+  // Row 1: title (+ date and buyer)
+  ws.mergeCells('A1:D1');
+  const t = ws.getCell('A1');
+  const dstr = fmtDate(state.date);
+  t.value = (state.title || defaultTitle()) + (dstr ? '_' + dstr : '') + (page.buyer ? ' - ' + page.buyer : '');
+  t.font = { name:'Calibri', size:15, bold:true };
+  t.alignment = { horizontal:'center', vertical:'middle' };
+  ws.getRow(1).height = 31.5;
+
+  // Row 2: column headers
+  ['No.','Section','Finding','Photo'].forEach((h,i)=>{
+    const c = ws.getCell(2, i+1);
+    c.value = h;
+    c.font = { ...FONT, bold:true, color:{ argb:'FFFFFFFF' } };
+    c.alignment = { horizontal:'center', vertical:'middle', wrapText:true };
+    c.fill = { type:'pattern', pattern:'solid', fgColor:{ argb:'FF2F6FED' } };
+    c.border = { top:med, bottom:med, left:(i===0?med:thin), right:(i===3?med:thin) };
+  });
+  ws.getRow(2).height = 31.5;
+
+  // Data rows
+  const placements = [];
+  const groups = [];   // [startRow, endRow, section]
+  rows.forEach((r, i)=>{
+    const rn = i + 3;
+    const isStart = i===0 || rows[i-1].gid !== r.gid;
+    const isEnd = i===rows.length-1 || rows[i+1].gid !== r.gid;
+    if(isStart) groups.push([rn, rn, r.section]); else groups[groups.length-1][1] = rn;
+
+    // row height: enough for wrapped text and stacked photos
+    const textLines = String(r.finding||'').split('\n').reduce((n,l)=> n + Math.max(1, Math.ceil(l.length/48)), 0);
+    const textPt = textLines*15 + 8;
+    const ok = r.photos.filter(p => imgs[p]);
+    const photoPt = ok.length ? (ok.length*(BOX_H+GAP)+GAP)*0.75 : 0;
+    const ht = Math.max(67.5, textPt, photoPt);
+    ws.getRow(rn).height = ht;
+
+    const vals = [ { formula:'ROW()-2', result:i+1 }, null, r.finding || '', '' ];
+    [1,2,3,4].forEach(ci=>{
+      const c = ws.getCell(rn, ci);
+      if(ci!==2) c.value = vals[ci-1];
+      c.font = FONT;
+      c.alignment = { horizontal: ci===3 ? 'left' : 'center', vertical:'middle', wrapText:true };
+      c.border = {
+        left: ci===1 ? med : thin, right: ci===4 ? med : thin,
+        top: isStart ? med : thin, bottom: isEnd ? med : thin
+      };
+    });
+
+    // photos (stacked vertically inside column D)
+    let k = 0;
+    r.photos.forEach(p=>{
+      const im = imgs[p];
+      if(!im){
+        const link = ws.getCell(rn, 4);
+        const url = 'https://drive.google.com/file/d/' + p + '/view';
+        link.value = { text:'Photo (open link)', hyperlink:url };
+        link.font = { ...FONT, color:{argb:'FF0563C1'}, underline:true };
+        return;
+      }
+      const sc = Math.min((COL_D_PX-8)/im.w, BOX_H/im.h);
+      const w = Math.round(im.w*sc), h = Math.round(im.h*sc);
+      const id = wb.addImage({ buffer: im.buffer, extension: im.ext });
+      const rowPx = ht/0.75;
+      const topPx = GAP + k*(BOX_H+GAP) + (BOX_H-h)/2 + (ok.length===1 ? (rowPx-BOX_H-2*GAP)/2 : 0);
+      placements.push({ id, col: 3 + (COL_D_PX-w)/2/COL_D_PX, row: (rn-1) + Math.max(0, topPx)/rowPx, w, h });
+      k++;
+    });
+  });
+
+  // merge Section cells per group
+  groups.forEach(([a,b,sec])=>{
+    if(b>a) ws.mergeCells(a,2,b,2);
+    const c = ws.getCell(a,2);
+    c.value = sec || '';
+    c.font = FONT;
+    c.alignment = { horizontal:'center', vertical:'middle', wrapText:true };
+    for(let rr=a; rr<=b; rr++){
+      ws.getCell(rr,2).border = { left:thin, right:thin, top: rr===a ? med : thin, bottom: rr===b ? med : thin };
+    }
+  });
+
+  placements.forEach(p => ws.addImage(p.id, { tl:{ col:p.col, row:p.row }, ext:{ width:p.w, height:p.h }, editAs:'oneCell' }));
+}
+
 async function exportExcel(){
   const btn = document.getElementById('exportBtn');
   if(typeof ExcelJS === 'undefined'){ state.error = 'Excel library failed to load. Check your connection and refresh.'; render(); return; }
   if(btn){ btn.disabled = true; btn.innerHTML = 'Exporting...'; }
   state.error = '';
   try{
-    const rows = state.rows;
     // download all photos first (in parallel)
     const imgs = {};
-    const ids = [...new Set(rows.flatMap(r => r.photos))];
+    const ids = [...new Set(state.pages.flatMap(p => p.rows.flatMap(r => r.photos)))];
     await Promise.all(ids.map(async id => { imgs[id] = await fetchPhoto(id); }));
 
     const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet('finding', {
-      pageSetup:{ paperSize:9, orientation:'portrait', fitToPage:true, fitToWidth:1, fitToHeight:0,
-        margins:{ left:0.39, right:0.39, top:0.39, bottom:0.39, header:0.31, footer:0.31 } }
-    });
-    ws.columns = [{ width:6.14 }, { width:12.14 }, { width:45.57 }, { width:31.14 }];
-    const COL_D_PX = 31.14*7 + 5, BOX_H = 87, GAP = 3;
-    const FONT = { name:'Calibri', size:11 };
-    const thin = { style:'thin', color:{argb:'FF000000'} }, med = { style:'medium', color:{argb:'FF000000'} };
-
-    // Row 1: title
-    ws.mergeCells('A1:D1');
-    const t = ws.getCell('A1');
-    t.value = state.title;
-    t.font = { name:'Calibri', size:15, bold:true };
-    t.alignment = { horizontal:'center', vertical:'middle' };
-    ws.getRow(1).height = 31.5;
-
-    // Row 2: column headers
-    ['No.','Section','Finding','Photo'].forEach((h,i)=>{
-      const c = ws.getCell(2, i+1);
-      c.value = h;
-      c.font = { ...FONT, bold:true, color:{ argb:'FFFFFFFF' } };
-      c.alignment = { horizontal:'center', vertical:'middle', wrapText:true };
-      c.fill = { type:'pattern', pattern:'solid', fgColor:{ argb:'FF2F6FED' } };
-      c.border = { top:med, bottom:med, left:(i===0?med:thin), right:(i===3?med:thin) };
-    });
-    ws.getRow(2).height = 31.5;
-
-    // Data rows
-    const placements = [];
-    const groups = [];   // [startRow, endRow, section]
-    rows.forEach((r, i)=>{
-      const rn = i + 3;
-      const isStart = i===0 || rows[i-1].gid !== r.gid;
-      const isEnd = i===rows.length-1 || rows[i+1].gid !== r.gid;
-      if(isStart) groups.push([rn, rn, r.section]); else groups[groups.length-1][1] = rn;
-      const blue = false;   // no row highlighting
-      const fill = blue ? { type:'pattern', pattern:'solid', fgColor:{ argb:'FFDDEBF7' } } : undefined;
-
-      // row height: enough for wrapped text and stacked photos
-      const textLines = String(r.finding||'').split('\n').reduce((n,l)=> n + Math.max(1, Math.ceil(l.length/48)), 0);
-      const textPt = textLines*15 + 8;
-      const ok = r.photos.filter(p => imgs[p]);
-      const photoPt = ok.length ? (ok.length*(BOX_H+GAP)+GAP)*0.75 : 0;
-      const ht = Math.max(67.5, textPt, photoPt);
-      ws.getRow(rn).height = ht;
-
-      const vals = [ { formula:'ROW()-2', result:i+1 }, null, r.finding || '', '' ];
-      [1,2,3,4].forEach(ci=>{
-        const c = ws.getCell(rn, ci);
-        if(ci!==2) c.value = vals[ci-1];
-        c.font = FONT;
-        c.alignment = { horizontal: ci===3 ? 'left' : 'center', vertical:'middle', wrapText:true };
-        if(fill && ci!==2) c.fill = fill;
-        c.border = {
-          left: ci===1 ? med : thin, right: ci===4 ? med : thin,
-          top: isStart ? med : thin, bottom: isEnd ? med : thin
-        };
-      });
-
-      // photos (stacked vertically inside column D)
-      let k = 0;
-      r.photos.forEach(p=>{
-        const im = imgs[p];
-        if(!im){
-          const link = ws.getCell(rn, 4);
-          const url = 'https://drive.google.com/file/d/' + p + '/view';
-          link.value = { text:'Photo (open link)', hyperlink:url };
-          link.font = { ...FONT, color:{argb:'FF0563C1'}, underline:true };
-          return;
-        }
-        const sc = Math.min((COL_D_PX-8)/im.w, BOX_H/im.h);
-        const w = Math.round(im.w*sc), h = Math.round(im.h*sc);
-        const id = wb.addImage({ buffer: im.buffer, extension: im.ext });
-        const rowPx = ht/0.75;
-        const topPx = GAP + k*(BOX_H+GAP) + (BOX_H-h)/2 + (ok.length===1 ? (rowPx-BOX_H-2*GAP)/2 : 0);
-        placements.push({ id, col: 3 + (COL_D_PX-w)/2/COL_D_PX, row: (rn-1) + Math.max(0, topPx)/rowPx, w, h });
-        k++;
-      });
-    });
-
-    // merge Section cells per group
-    groups.forEach(([a,b,sec])=>{
-      if(b>a) ws.mergeCells(a,2,b,2);
-      const c = ws.getCell(a,2);
-      c.value = sec || '';
-      c.font = FONT;
-      c.alignment = { horizontal:'center', vertical:'middle', wrapText:true };
-      for(let rr=a; rr<=b; rr++){
-        ws.getCell(rr,2).border = { left:thin, right:thin, top: rr===a ? med : thin, bottom: rr===b ? med : thin };
-      }
-    });
-
-    placements.forEach(p => ws.addImage(p.id, { tl:{ col:p.col, row:p.row }, ext:{ width:p.w, height:p.h }, editAs:'oneCell' }));
+    const used = new Set();
+    state.pages.forEach((p, i) => buildSheet(wb, p, sheetName(p, i, used), imgs));
 
     const buf = await wb.xlsx.writeBuffer();
     const blob = new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = (state.title || 'Factory Checking Recap').replace(/[\\/:*?"<>|]+/g,'_') + '.xlsx';
+    const fname = (state.title || defaultTitle()) + (state.date ? '_' + fmtDate(state.date) : '');
+    a.download = fname.replace(/[\\/:*?"<>|]+/g,'_') + '.xlsx';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
 
@@ -489,7 +562,21 @@ function render(){
     return;
   }
 
-  const rows = state.rows;
+  const page = cur();
+  state.activeId = page.id;
+  const rows = page.rows;
+  const multi = state.pages.length > 1;
+
+  const tabs = state.pages.map(p => `
+    <div class="tab ${p.id===page.id?'active':''}" data-id="${p.id}">
+      <span class="tlabel">${esc(p.buyer || 'New team')}</span>
+      ${multi ? `<button class="tx" data-id="${p.id}" title="Delete this team">&times;</button>` : ''}
+    </div>`).join('');
+
+  const buyerOpts = '<option value=""' + (page.buyer ? '' : ' selected') + ' disabled>Select buyer</option>'
+    + (page.buyer && BUYERS.indexOf(page.buyer) < 0 ? `<option value="${esc(page.buyer)}" selected>${esc(page.buyer)}</option>` : '')
+    + BUYERS.map(b => `<option value="${esc(b)}"${b===page.buyer?' selected':''}>${esc(b)}</option>`).join('');
+
   let body = '';
   rows.forEach((r, i)=>{
     const isStart = i===0 || rows[i-1].gid !== r.gid;
@@ -497,13 +584,16 @@ function render(){
     if(isStart){ for(let j=i; j<rows.length && rows[j].gid===r.gid; j++) span++; }
     const pend = state.pending[r.id] || [];
     const hasPhotos = r.photos.length || pend.length;
+    const secOpts = '<option value=""' + (r.section ? '' : ' selected') + ' disabled>Select section</option>'
+      + (r.section && SECTIONS.indexOf(r.section) < 0 ? `<option value="${esc(r.section)}" selected>${esc(r.section)}</option>` : '')
+      + SECTIONS.map(s => `<option value="${esc(s)}"${s===r.section?' selected':''}>${esc(s)}</option>`).join('');
     body += `<tr class="band-${i%2} ${isStart?'gstart':''}">
       <td class="cell num">${i+1}</td>
-      ${isStart ? `<td class="cell sec" rowspan="${span}"><textarea class="f-sec" data-gid="${r.gid}" placeholder="Section" rows="1">${esc(r.section)}</textarea></td>` : ''}
+      ${isStart ? `<td class="cell sec" rowspan="${span}"><select class="f-sec" data-gid="${r.gid}">${secOpts}</select></td>` : ''}
       <td class="cell fnd"><textarea class="f-fnd" data-id="${r.id}" placeholder="Type finding here..." rows="1">${esc(r.finding)}</textarea></td>
       <td class="cell pho">
         ${hasPhotos ? `<div class="photo-grid">
-          ${r.photos.map((p,k)=>`<div class="pwrap"><img src="${photoSrc(p,600)}" class="ph" data-fid="${esc(p)}" alt="Photo" loading="lazy"><button class="px" data-id="${r.id}" data-k="${k}" title="Remove photo">&times;</button></div>`).join('')}
+          ${r.photos.map((p,k)=>`<div class="pwrap"><img src="${localPhotos[p] || photoSrc(p,600)}" class="ph" data-fid="${esc(p)}" alt="Photo" loading="lazy"><button class="px" data-id="${r.id}" data-k="${k}" title="Remove photo">&times;</button></div>`).join('')}
           ${pend.map(p=>`<div class="pwrap uploading"><img src="${p.src}" alt="Uploading"><div class="badge">Uploading...</div></div>`).join('')}
         </div>` : ''}
         <div class="photo-btns">
@@ -515,8 +605,19 @@ function render(){
     </tr>`;
   });
 
+  const confirmText = state.confirmPageId ? 'Delete this team and all its rows?' : 'Are you sure you want to delete this row?';
+
   app.innerHTML = header + `
+    <div class="tabbar">
+      <div class="tabs">${tabs}</div>
+      <button class="btn btn-steel btn-sm" id="addTeamBtn">+ Add Team</button>
+    </div>
     <div class="panel">
+      <div class="meta-row">
+        <label class="field f-date">Date <input type="date" id="dateInput" value="${esc(state.date)}"></label>
+        <label class="field f-buyer">Buyer <select id="buyerSel">${buyerOpts}</select></label>
+        <span></span>
+      </div>
       <div class="sheet-wrap">
         <table class="sheet">
           <colgroup><col style="width:56px"><col style="width:140px"><col><col style="width:240px"><col style="width:34px"></colgroup>
@@ -534,9 +635,9 @@ function render(){
       ${state.error ? `<div class="inline-msg" id="errMsg">&#9888; ${esc(state.error)}</div>` : ''}
     </div>
 
-    ${state.confirmDeleteId ? `
+    ${(state.confirmDeleteId || state.confirmPageId) ? `
     <div class="modal-overlay"><div class="modal-box">
-      <p>Are you sure you want to delete this row?</p>
+      <p>${confirmText}</p>
       <div class="modal-actions"><button class="btn btn-danger" id="delYes">Yes</button><button class="btn" id="delNo">No</button></div>
     </div></div>` : ''}
 
@@ -549,13 +650,19 @@ function render(){
   const $ = id => document.getElementById(id);
 
   $('titleInput').oninput = e => { state.title = e.target.value; scheduleSave(); };
+  $('dateInput').onchange = e => { state.date = e.target.value; scheduleSave(); };
+  $('buyerSel').onchange = e => { page.buyer = e.target.value; scheduleSave(); render(); };
+
+  document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{ if(state.activeId!==t.dataset.id){ state.activeId = t.dataset.id; render(); } });
+  document.querySelectorAll('.tx').forEach(b=>b.onclick=e=>{ e.stopPropagation(); state.confirmPageId = b.dataset.id; render(); });
+  $('addTeamBtn').onclick = addTeam;
 
   document.querySelectorAll('textarea').forEach(autosize);
   document.querySelectorAll('textarea.f-fnd').forEach(ta=>{
-    ta.oninput = ()=>{ const r = state.rows.find(x=>x.id===ta.dataset.id); if(r){ r.finding = ta.value; scheduleSave(); } autosize(ta); };
+    ta.oninput = ()=>{ const r = rows.find(x=>x.id===ta.dataset.id); if(r){ r.finding = ta.value; scheduleSave(); } autosize(ta); };
   });
-  document.querySelectorAll('textarea.f-sec').forEach(ta=>{
-    ta.oninput = ()=>{ state.rows.forEach(r=>{ if(r.gid===ta.dataset.gid) r.section = ta.value; }); scheduleSave(); autosize(ta); };
+  document.querySelectorAll('select.f-sec').forEach(sel=>{
+    sel.onchange = ()=>{ rows.forEach(r=>{ if(r.gid===sel.dataset.gid) r.section = sel.value; }); scheduleSave(); };
   });
 
   document.querySelectorAll('.upBtn').forEach(b=>b.onclick=()=>{ photoTargetId=b.dataset.id; $('fileUpload').click(); });
@@ -563,7 +670,7 @@ function render(){
   document.querySelectorAll('.ph').forEach(im=>im.onclick=()=>{ state.viewerSrc = photoSrc(im.dataset.fid, 2000); render(); });
   document.querySelectorAll('.px').forEach(b=>b.onclick=(e)=>{
     e.stopPropagation();
-    const r = state.rows.find(x=>x.id===b.dataset.id);
+    const r = rows.find(x=>x.id===b.dataset.id);
     if(!r) return;
     const [fid] = r.photos.splice(+b.dataset.k, 1);
     scheduleSave(); render();
@@ -576,13 +683,23 @@ function render(){
   $('exportBtn').onclick = exportExcel;
 
   if($('delYes')) $('delYes').onclick = ()=>{
-    const row = state.rows.find(r=>r.id===state.confirmDeleteId);
+    if(state.confirmPageId){
+      const idx = state.pages.findIndex(p=>p.id===state.confirmPageId);
+      if(idx >= 0 && state.pages.length > 1){
+        state.pages[idx].rows.forEach(r => r.photos.forEach(fid => api({ action:'deletePhoto', fileId: fid }).catch(()=>{})));
+        state.pages.splice(idx, 1);
+        if(state.activeId === state.confirmPageId) state.activeId = state.pages[Math.max(0, idx-1)].id;
+      }
+      state.confirmPageId = null; scheduleSave(); render();
+      return;
+    }
+    const row = rows.find(r=>r.id===state.confirmDeleteId);
     if(row) row.photos.forEach(fid => api({ action:'deletePhoto', fileId: fid }).catch(()=>{}));
-    state.rows = state.rows.filter(r=>r.id!==state.confirmDeleteId);
-    if(!state.rows.length) state.rows = [newRow()];
+    page.rows = rows.filter(r=>r.id!==state.confirmDeleteId);
+    if(!page.rows.length) page.rows = [newRow()];
     state.confirmDeleteId = null; scheduleSave(); render();
   };
-  if($('delNo')) $('delNo').onclick = ()=>{ state.confirmDeleteId=null; render(); };
+  if($('delNo')) $('delNo').onclick = ()=>{ state.confirmDeleteId=null; state.confirmPageId=null; render(); };
   if($('viewerClose')) $('viewerClose').onclick = ()=>{ state.viewerSrc=null; render(); };
   if($('viewerOverlay')) $('viewerOverlay').onclick = e=>{ if(e.target.id==='viewerOverlay'){ state.viewerSrc=null; render(); } };
 
