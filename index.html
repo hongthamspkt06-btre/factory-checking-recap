@@ -51,7 +51,7 @@
   .tab .tlabel{flex:1;min-width:0;text-align:center;overflow:hidden;text-overflow:ellipsis;}
   .tab .tx{border:none;background:transparent;color:inherit;font-size:15px;line-height:1;padding:0 2px;cursor:pointer;opacity:.55;}
   .tab .tx:hover{opacity:1;color:#ff8a8a;}
-  .tabbar .btn{margin-bottom:4px;flex-shrink:0;}
+
 
   /* Date (left) / Buyer (center) row above the table */
   .meta-row{display:grid;display:flex;align-items:center;justify-content:flex-start;gap:18px;flex-wrap:wrap;margin-bottom:6px;}
@@ -59,6 +59,12 @@
   .meta-row input[type=date], .meta-row select{border:1px solid var(--border);background:#fff;border-radius:6px;padding:2px 8px;height:26px;font-size:12px;color:var(--text);outline:none;}
   .meta-row select{min-width:150px;}
   .meta-row select option{font-size:12px;text-align:left;}
+  .meta-row input[type=text]{border:1px solid var(--border);border-radius:6px;padding:2px 8px;height:26px;font-size:12px;width:150px;outline:none;background:#fff;}
+  .meta-row input[type=text]:focus{border-color:var(--steel);box-shadow:0 0 0 2px rgba(47,111,237,.2);}
+  .tabbar-right{display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-shrink:0;}
+  .tabbar-right .team-sel{border:1px solid var(--border);border-radius:6px;padding:0 8px;height:30px;font-size:12px;background:#fff;color:var(--text);outline:none;max-width:160px;}
+  .tabbar-right .team-sel:focus{border-color:var(--steel);box-shadow:0 0 0 2px rgba(47,111,237,.2);}
+  .title-text{font-size:16px;font-weight:700;padding:4px;text-align:center;min-height:26px;}
   .meta-row input.f-buyer-other{border:1px solid var(--border);border-radius:6px;padding:2px 8px;height:26px;font-size:12px;width:150px;outline:none;}
   .meta-row input.f-buyer-other:focus{border-color:var(--steel);box-shadow:0 0 0 2px rgba(47,111,237,.2);}
   .meta-row .push{margin-left:auto;}
@@ -151,44 +157,45 @@ const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov
 const NOT_CONFIGURED = !GAS_API_URL || GAS_API_URL.indexOf('PASTE_YOUR') === 0;
 
 const BUYERS = ['A&F','AEO','Pink',"Carter's",'CostCo','Cotton-On','Target','Uniqlo','Wal-Mart','Lab','Other'];
-function isOtherBuyer(b){ return !!b && BUYERS.indexOf(b) < 0 || b === 'Other'; }
-function buyerIdx(b){ const i = BUYERS.indexOf(b); return i < 0 ? 99 : i; }
+const FACTORIES = ['Factory 1','Factory 2','Factory 3','Factory 4','Factory 6','Factory 7'];
 const SECTIONS = ['Unloading','Fabric WH','ACC WH','CAD','Cutting','Sample Room','Sewing Line','Endline QC','Ironing','Finishing QC','Tagging','MD','Folding','Packing','Drying Room','Carton Storage','Mezzanine','Stain Removal','Mending Room','QA Room','Mechanic Room','Loading','Lab','Other'];
 function secLabel(r){ return r.section==='Other' ? (r.sectionOther || 'Other') : r.section; }
+function buyerIdx(b){ const i = BUYERS.indexOf(b); return i < 0 ? 99 : i; }
 
 function uid(){ return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,7); }
 function esc(s){
   return (s===undefined||s===null?'':String(s)).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
-function defaultTitle(){ return 'Factory Checking Recap'; }
 function todayISO(){
   const d = new Date();
   return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
-}
-function fmtDate(iso){
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
-  return m ? MONTHS[+m[2]-1] + ' ' + (+m[3]) + ', ' + m[1] : '';
 }
 function fmtShort(iso){
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
   return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
 }
-/* one place builds a row, so key order is always the same (needed for change detection) */
+/* rows and tabs are always built here, so key order is stable (needed for change detection) */
 function makeRow(o){
   o = o || {};
-  return { id:o.id || uid(), gid:o.gid || uid(), date:o.date || '', buyer:o.buyer || '', section:o.section || '',
-           sectionOther:o.sectionOther || '', factory:o.factory || '', finding:o.finding || '', photos:Array.isArray(o.photos) ? o.photos : [] };
+  return { id:o.id || uid(), gid:o.gid || uid(), tabId:o.tabId || '', date:o.date || '', buyer:o.buyer || '', factory:o.factory || '',
+           section:o.section || '', sectionOther:o.sectionOther || '', finding:o.finding || '', photos:Array.isArray(o.photos) ? o.photos : [] };
+}
+function makeTab(o){
+  o = o || {};
+  const f = o.filter && typeof o.filter === 'object' ? { from:o.filter.from || '', to:o.filter.to || '', buyer:o.filter.buyer || '', factory:o.filter.factory || '' } : null;
+  return { id:o.id || uid(), created:o.created || '', buyer:o.buyer || '', date:o.date || o.created || '', factory:o.factory || '',
+           auditor:o.auditor || '', reason:o.reason || '', filter:f };
 }
 function photoSrc(fileId, size){ return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(fileId) + '&sz=w' + (size || 600); }
 
 let state = {
   loaded:false, loading:true, loadError:'',
-  title:'', date:todayISO(),          // date = working date (always starts as today, never saved)
-  tabs:[],                            // [{id, date, buyer}]  team tabs, one set per day
-  rows:[],                            // every entry of every day: {id,gid,date,buyer,section,sectionOther,finding,photos}
+  tabs:[],                            // team tabs: {id, created, buyer, date, factory, auditor, reason, filter}
+  rows:[],                            // every entry: {id,gid,tabId,date,buyer,factory,section,sectionOther,finding,photos}
   version:'0',
-  activeId:null,                      // 'all' or a tab id
-  filter:{ from:null, to:null, buyer:'' },
+  activeId:'all',                     // 'all' or a tab id
+  filter:{ from:null, to:null, buyer:'', factory:'' },   // filter of the All tab
+  addOpen:false, addOther:false,      // Add Team dropdown
   pending:{},                         // rowId -> [{tmp, src}] photos currently uploading
   error:'', confirmDeleteId:null, confirmTabId:null, viewerSrc:null,
   status:{ kind:'ok', text:'' }
@@ -196,26 +203,24 @@ let state = {
 let photoTargetId = null;
 let dirty = false, saving = false, saveTimer = null;
 const dirtyDays = new Set();
-let titleDirty = false;
 const localPhotos = {};   // fileId -> local data URL, so a new photo shows instantly and never flashes blank
 
 function findRow(id){ return state.rows.find(r=>r.id===id) || null; }
-function dayTabs(){ return state.tabs.filter(t=>t.date===state.date); }
-/* there is always one empty "New Tab" for the working date, so another team can be added at any time */
-function ensureTab(){
-  if(dayTabs().some(t=>!t.buyer)) return;
-  let n = 0;
-  while(state.tabs.some(t=>t.id === 'new-' + state.date + '-' + n)) n++;
-  state.tabs.push({ id:'new-' + state.date + '-' + n, date:state.date, buyer:'' });
+function dateSort(a,b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }
+
+/* tabs shown in the bar: the ones created today, A -> Z by buyer */
+function todayTabs(){
+  const t = todayISO();
+  return state.tabs.filter(x=>x.created===t).slice().sort((a,b)=>a.buyer.toLowerCase().localeCompare(b.buyer.toLowerCase()));
 }
-function allBuyerList(){
-  const extra = []; state.rows.forEach(r=>{ if(r.buyer && BUYERS.indexOf(r.buyer)<0 && extra.indexOf(r.buyer)<0) extra.push(r.buyer); });
-  return BUYERS.concat(extra.sort());
+function matchFilter(r, f){
+  return r.date >= f.from && r.date <= f.to && (!f.buyer || r.buyer === f.buyer) && (!f.factory || r.factory === f.factory);
 }
-function viewRows(buyer){
-  return state.rows.filter(r=>r.buyer===buyer).slice().sort((a,b)=> a.date<b.date ? -1 : a.date>b.date ? 1 : 0);
+/* rows of a tab: the ones entered in it, plus (Revise tabs) every row that matches the filter it was opened with */
+function tabView(tab){
+  return state.rows.filter(r => r.tabId === tab.id || (tab.filter && matchFilter(r, tab.filter))).slice().sort(dateSort);
 }
-function latestDate(){ let m = ''; state.rows.forEach(r=>{ if(r.date > m) m = r.date; }); return m || state.date; }
+function latestDate(){ let m = ''; state.rows.forEach(r=>{ if(r.date > m) m = r.date; }); return m || todayISO(); }
 function allRange(){
   const L = latestDate();
   let from = state.filter.from || L, to = state.filter.to || L;
@@ -223,32 +228,38 @@ function allRange(){
   return { from, to };
 }
 function allRows(){
-  const { from, to } = allRange(), b = state.filter.buyer;
-  return state.rows.filter(r => r.date >= from && r.date <= to && (!b || r.buyer === b))
-    .slice().sort((a,c)=> a.date<c.date ? -1 : a.date>c.date ? 1 : buyerIdx(a.buyer) - buyerIdx(c.buyer) || (a.buyer < c.buyer ? -1 : a.buyer > c.buyer ? 1 : 0));
+  const { from, to } = allRange();
+  return state.rows.filter(r => matchFilter(r, { from, to, buyer:state.filter.buyer, factory:state.filter.factory }))
+    .slice().sort((a,c)=> dateSort(a,c) || buyerIdx(a.buyer) - buyerIdx(c.buyer) || (a.buyer < c.buyer ? -1 : a.buyer > c.buyer ? 1 : 0));
 }
+function allBuyerList(){
+  const extra = []; state.rows.forEach(r=>{ if(r.buyer && BUYERS.indexOf(r.buyer)<0 && extra.indexOf(r.buyer)<0) extra.push(r.buyer); });
+  return BUYERS.filter(b=>b!=='Other').concat(extra.sort());
+}
+function titleFor(tab){ return ((tab && tab.reason ? tab.reason.trim() : '') + ' Finding').trim(); }
 function markDay(d){ if(d) dirtyDays.add(d); scheduleSave(); }
 
-/* Server data -> app model. Server keeps one record per day: days[date] = {tabs, rows}. */
+/* Server data -> app model. The server keeps one record per day: days[date] = {tabs, rows}.
+   A tab lives in the day it was created, a row in the day of its own date. */
 function normalize(d){
   d = d || {};
   const tabs = [], rows = [];
   const days = d.days || {};
   Object.keys(days).sort().forEach(key=>{
     const day = days[key] || {};
-    (day.tabs || []).forEach(t => tabs.push({ id:t.id || uid(), date:key, buyer:t.buyer || '' }));
+    (day.tabs || []).forEach(t => tabs.push(makeTab({ ...t, created:key })));
     (day.rows || []).forEach(r => rows.push(makeRow({ ...r, date:key })));
   });
-  const title = String(d.title || '').replace(/_[A-Za-z]{3} \d{1,2}, \d{4}$/, '') || defaultTitle();
-  return { title, tabs, rows };
+  return { tabs, rows };
 }
-function isBlankNew(t){ return t.id.indexOf('new-') === 0 && !t.buyer; }
-function snapshot(title, tabs, rows){ return JSON.stringify([title, tabs.filter(t=>!isBlankNew(t)), rows]); }
+function snapshot(tabs, rows){ return JSON.stringify([tabs, rows]); }
 
 function dayPayload(date){
-  const tabs = state.tabs.filter(t=>t.date===date && !isBlankNew(t)).map(t=>({ id:t.id, buyer:t.buyer }));
+  const tabs = state.tabs.filter(t=>t.created===date).map(t=>({
+    id:t.id, buyer:t.buyer, date:t.date, factory:t.factory, auditor:t.auditor, reason:t.reason, filter:t.filter
+  }));
   const rows = state.rows.filter(r=>r.date===date).map(r=>({
-    id:r.id, gid:r.gid, buyer:r.buyer, section:r.section, sectionOther:r.sectionOther, factory:r.factory, finding:r.finding, photos:r.photos
+    id:r.id, gid:r.gid, tabId:r.tabId, buyer:r.buyer, factory:r.factory, section:r.section, sectionOther:r.sectionOther, finding:r.finding, photos:r.photos
   }));
   return (tabs.length || rows.length) ? { tabs, rows } : null;
 }
@@ -274,15 +285,23 @@ function setStatus(kind, text){
   if(el) el.innerHTML = text ? `<span class="dot ${kind}"></span>${esc(text)}` : '';
 }
 
+
+/* ---------- Status pill (updated in place so typing is never interrupted) ---------- */
+function setStatus(kind, text){
+  state.status = { kind, text };
+  const el = document.getElementById('syncPill');
+  if(el) el.innerHTML = text ? `<span class="dot ${kind}"></span>${esc(text)}` : '';
+}
+
 /* ---------- Load / save ---------- */
 async function loadData(){
   state.loading = true; state.loadError = ''; render();
   try{
     const out = await api({ action:'getData' });
     const m = normalize(out.data);
-    state.title = m.title; state.tabs = m.tabs; state.rows = m.rows;
+    state.tabs = m.tabs; state.rows = m.rows;
     state.version = String(out.version || '0');
-    state.date = todayISO(); state.activeId = null;
+    state.activeId = 'all';
     state.loaded = true;
     dirty = false;
     setStatus('ok', 'Synced');
@@ -307,17 +326,14 @@ async function flushSave(){
   setStatus('saving', 'Syncing...');
   // only the days that changed are sent, so a save stays small however much history exists
   const list = Array.from(dirtyDays); dirtyDays.clear();
-  const sendTitle = titleDirty; titleDirty = false;
   const days = {};
   list.forEach(d => { days[d] = dayPayload(d); });
-  const data = { days };
-  if(sendTitle) data.title = state.title;
   let ok = true;
   try{
-    await api({ action:'saveData', data });
+    await api({ action:'saveData', data:{ days } });
   }catch(e){
     ok = false; dirty = true;
-    list.forEach(d => dirtyDays.add(d)); if(sendTitle) titleDirty = true;
+    list.forEach(d => dirtyDays.add(d));
     setStatus('err', 'Sync failed - retrying...');
     clearTimeout(saveTimer);
     saveTimer = setTimeout(flushSave, 5000);
@@ -335,7 +351,7 @@ let polling = false;
 function busy(){
   const ae = document.activeElement;
   const typing = ae && (ae.tagName==='TEXTAREA' || ae.tagName==='INPUT' || ae.tagName==='SELECT');
-  return dirty || saving || pendingCount() > 0 || typing || state.confirmDeleteId || state.confirmTabId || state.viewerSrc;
+  return dirty || saving || pendingCount() > 0 || typing || state.addOpen || state.confirmDeleteId || state.confirmTabId || state.viewerSrc;
 }
 async function pollData(){
   if(NOT_CONFIGURED || !state.loaded || polling || document.hidden || busy()) return;
@@ -346,8 +362,8 @@ async function pollData(){
     if(busy()) return;                       // user started editing while we were fetching
     const m = normalize(out.data);
     state.version = String(out.version || '0');
-    if(snapshot(m.title, m.tabs, m.rows) !== snapshot(state.title, state.tabs, state.rows)){
-      state.title = m.title; state.tabs = m.tabs; state.rows = m.rows;
+    if(snapshot(m.tabs, m.rows) !== snapshot(state.tabs, state.rows)){
+      state.tabs = m.tabs; state.rows = m.rows;
       render();
     }
   }catch(e){ /* ignore, try again next tick */ }
@@ -402,44 +418,38 @@ async function handleFiles(files){
 
 function pendingCount(){ return Object.values(state.pending).reduce((n,a)=>n+a.length, 0); }
 
-/* ---------- Rows / teams ---------- */
-function activeTab(){ return state.tabs.find(t=>t.id===state.activeId && t.date===state.date) || null; }
+/* ---------- Tabs / rows ---------- */
+function activeTab(){ return state.tabs.find(t=>t.id===state.activeId) || null; }
 
-function addRow(newSection){
-  const tab = activeTab(); if(!tab || !tab.buyer) return;
-  const view = viewRows(tab.buyer);
-  const last = view[view.length-1];
-  // rows of a new day always start a new section block
-  const same = !newSection && last && last.date === state.date;
-  const r = makeRow({ buyer:tab.buyer, date:state.date, gid: same ? last.gid : '', section: same ? last.section : '', sectionOther: same ? last.sectionOther : '', factory: last ? last.factory : '' });
-  state.rows.push(r);
-  markDay(r.date); render();
-  const ta = document.querySelector('textarea.f-fnd[data-id="' + r.id + '"]'); if(ta) ta.focus();
-}
-
-function addTeam(){
-  const blank = dayTabs().find(t=>!t.buyer);
-  if(blank){ state.activeId = blank.id; render(); const b = document.getElementById('buyerSel'); if(b) b.focus(); return; }
-  const t = { id: uid(), date: state.date, buyer: '' };
+function addTab(name, extra){
+  const today = todayISO();
+  const t = makeTab({ id:uid(), created:today, buyer:name, date:today, ...(extra || {}) });
   state.tabs.push(t);
   state.activeId = t.id;
-  markDay(t.date); render();
-  const b = document.getElementById('buyerSel'); if(b) b.focus();
+  state.addOpen = false; state.addOther = false; state.error = '';
+  markDay(t.created); render();
+  return t;
 }
 
-/* All tab -> Revise: jump to the selected buyer's tab for the working date and keep entering there */
+/* All tab -> Revise: open a new tab for the selected buyer that holds the rows currently shown, to keep adding / editing */
 function revise(){
   const b = state.filter.buyer;
   if(!b){ state.error = 'Select a buyer first, then press Revise.'; render(); return; }
-  let t = dayTabs().find(x=>x.buyer===b);
-  if(!t){
-    t = dayTabs().find(x=>!x.buyer);
-    if(t) t.buyer = b; else { t = { id: uid(), date: state.date, buyer: b }; state.tabs.push(t); }
-    markDay(state.date);
-  }
-  state.error = '';
-  state.activeId = t.id;
-  render();
+  const { from, to } = allRange();
+  addTab(b, { factory: state.filter.factory, filter:{ from, to, buyer:b, factory:state.filter.factory } });
+}
+
+function addRow(newSection){
+  const tab = activeTab(); if(!tab) return;
+  const view = tabView(tab);
+  const last = view[view.length-1];
+  // continue the previous section block only when it was entered in this tab for the same date and factory
+  const same = !newSection && last && last.tabId === tab.id && last.date === tab.date && last.factory === tab.factory;
+  const r = makeRow({ tabId:tab.id, buyer:tab.buyer, date:tab.date, factory:tab.factory,
+    gid: same ? last.gid : '', section: same ? last.section : '', sectionOther: same ? last.sectionOther : '' });
+  state.rows.push(r);
+  markDay(r.date); render();
+  const ta = document.querySelector('textarea.f-fnd[data-id="' + r.id + '"]'); if(ta) ta.focus();
 }
 
 function autosize(el){ el.style.height='auto'; el.style.height = Math.max(43, el.scrollHeight) + 'px'; applyScroll(); }
@@ -458,6 +468,7 @@ function applyScroll(){
   for(let i=0;i<SCROLL_FROM_ROWS;i++) h += tb[i].offsetHeight;
   wrap.style.maxHeight = (h + 2) + 'px';
 }
+
 
 /* ---------- Export Excel (exports what the current tab shows) ---------- */
 async function fetchPhoto(fileId){
@@ -490,7 +501,7 @@ async function fetchPhoto(fileId){
   return null;
 }
 
-function buildSheet(wb, name, titleText, rows, withBuyer, imgs){
+function buildSheet(wb, name, titleText, auditor, rows, withBuyer, imgs){
   const cols = withBuyer ? ['no','date','buyer','factory','section','finding','photo'] : ['no','date','factory','section','finding','photo'];
   const NC = cols.length;
   const widths = { no:6.14, date:12.14, buyer:14, factory:14, section:12.14, finding:45.57, photo:31.14 };
@@ -504,8 +515,10 @@ function buildSheet(wb, name, titleText, rows, withBuyer, imgs){
   const COL_D_PX = 31.14*7 + 5, BOX_H = 87, GAP = 3;
   const FONT = { name:'Calibri', size:11 };
   const thin = { style:'thin', color:{argb:'FF000000'} }, med = { style:'medium', color:{argb:'FF000000'} };
+  const aud = auditor === null ? 0 : 1;         // optional "Auditor" line above the table
+  const HDR = 2 + aud;                          // header row of the table
 
-  // Row 1: title
+  // Row 1: title  (Reason + "Finding")
   ws.mergeCells(1, 1, 1, NC);
   const t = ws.getCell(1, 1);
   t.value = titleText;
@@ -513,22 +526,32 @@ function buildSheet(wb, name, titleText, rows, withBuyer, imgs){
   t.alignment = { horizontal:'center', vertical:'middle' };
   ws.getRow(1).height = 31.5;
 
-  // Row 2: column headers
+  // Row 2: Auditor
+  if(aud){
+    ws.mergeCells(2, 1, 2, NC);
+    const a = ws.getCell(2, 1);
+    a.value = 'Auditor: ' + (auditor || '');
+    a.font = { ...FONT, bold:true };
+    a.alignment = { horizontal:'left', vertical:'middle' };
+    ws.getRow(2).height = 21;
+  }
+
+  // Column headers
   cols.forEach((k,i)=>{
-    const c = ws.getCell(2, i+1);
+    const c = ws.getCell(HDR, i+1);
     c.value = labels[k];
     c.font = { ...FONT, bold:true, color:{ argb:'FFFFFFFF' } };
     c.alignment = { horizontal:'center', vertical:'middle', wrapText:true };
     c.fill = { type:'pattern', pattern:'solid', fgColor:{ argb:'FF2F6FED' } };
     c.border = { top:med, bottom:med, left:(i===0?med:thin), right:(i===NC-1?med:thin) };
   });
-  ws.getRow(2).height = 31.5;
+  ws.getRow(HDR).height = 31.5;
 
   // Data rows
   const placements = [];
   const groups = [];   // [startRow, endRow, section]
   rows.forEach((r, i)=>{
-    const rn = i + 3;
+    const rn = i + HDR + 1;
     const isStart = i===0 || rows[i-1].gid !== r.gid;
     const isEnd = i===rows.length-1 || rows[i+1].gid !== r.gid;
     if(isStart) groups.push([rn, rn, secLabel(r)]); else groups[groups.length-1][1] = rn;
@@ -544,7 +567,7 @@ function buildSheet(wb, name, titleText, rows, withBuyer, imgs){
     cols.forEach((k,i2)=>{
       const ci = i2 + 1;
       const c = ws.getCell(rn, ci);
-      if(k==='no') c.value = { formula:'ROW()-2', result:i+1 };
+      if(k==='no') c.value = { formula:'ROW()-' + HDR, result:i+1 };
       else if(k==='date') c.value = fmtShort(r.date);
       else if(k==='buyer') c.value = r.buyer;
       else if(k==='factory') c.value = r.factory || '';
@@ -600,24 +623,24 @@ async function exportExcel(){
   if(typeof ExcelJS === 'undefined'){ state.error = 'Excel library failed to load. Check your connection and refresh.'; render(); return; }
   const isAll = state.activeId === 'all';
   const tab = activeTab();
-  if(!isAll && (!tab || !tab.buyer)){ state.error = 'Select a buyer first.'; render(); return; }
+  if(!isAll && !tab){ state.error = 'Nothing to export.'; render(); return; }
   if(btn){ btn.disabled = true; btn.innerHTML = 'Exporting...'; }
   state.error = '';
   try{
-    let rows, name, titleText, fname;
-    const base = state.title || defaultTitle();
+    let rows, name, titleText, auditor, withBuyer, fname;
     if(isAll){
       rows = allRows();
       const { from, to } = allRange();
       const span = from === to ? fmtShort(from) : fmtShort(from) + ' - ' + fmtShort(to);
-      name = 'All';
-      titleText = base + ' (' + span + ')' + (state.filter.buyer ? ' - ' + state.filter.buyer : '');
-      fname = base + '_' + span.replace(/\//g,'-') + (state.filter.buyer ? '_' + state.filter.buyer : '');
+      name = 'All'; auditor = null; withBuyer = !state.filter.buyer;
+      titleText = 'Finding (' + span + ')';
+      fname = 'Finding_' + span.replace(/\//g,'-') + (state.filter.buyer ? '_' + state.filter.buyer : '') + (state.filter.factory ? '_' + state.filter.factory : '');
     }else{
-      rows = viewRows(tab.buyer);
+      rows = tabView(tab);
       name = tab.buyer.replace(/[\\\/\?\*\[\]:]/g, '-').slice(0, 31) || 'Sheet1';
-      titleText = base + ' - ' + tab.buyer;
-      fname = base + '_' + tab.buyer;
+      auditor = tab.auditor; withBuyer = false;
+      titleText = titleFor(tab);
+      fname = titleText + '_' + tab.buyer;
     }
     // download the photos of this view first (in parallel)
     const imgs = {};
@@ -625,7 +648,7 @@ async function exportExcel(){
     await Promise.all(ids.map(async id => { imgs[id] = await fetchPhoto(id); }));
 
     const wb = new ExcelJS.Workbook();
-    buildSheet(wb, name, titleText, rows, isAll, imgs);
+    buildSheet(wb, name, titleText, auditor, rows, withBuyer, imgs);
 
     const buf = await wb.xlsx.writeBuffer();
     const blob = new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
@@ -679,27 +702,31 @@ function render(){
     return;
   }
 
-  ensureTab();
-  const dT = dayTabs();
-  if(state.activeId !== 'all' && !dT.some(t=>t.id===state.activeId)) state.activeId = dT[0].id;
+  const tT = todayTabs();
+  if(state.activeId !== 'all' && !tT.some(t=>t.id===state.activeId)) state.activeId = 'all';
   const isAll = state.activeId === 'all';
-  const tab = isAll ? null : dT.find(t=>t.id===state.activeId);
+  const tab = isAll ? null : tT.find(t=>t.id===state.activeId);
 
-  // order: New Tab (no buyer yet) first, All second, then the buyer tabs A -> Z
-  const sorted = dT.filter(t=>!t.buyer).concat(dT.filter(t=>t.buyer).sort((a,b)=>a.buyer.toLowerCase().localeCompare(b.buyer.toLowerCase())));
-  const allTabHtml = `<div class="tab ${isAll?'active':''}" data-id="all"><span class="tlabel">All</span></div>`;
-  const tabHtml = t => `
+  // All is always first, then the tabs of today A -> Z
+  const tabsHtml = `<div class="tab ${isAll?'active':''}" data-id="all"><span class="tlabel">All</span></div>` + tT.map(t => `
     <div class="tab ${t.id===state.activeId?'active':''}" data-id="${t.id}">
-      <span class="tlabel">${esc(t.buyer || 'New Tab')}</span>
-      ${t.buyer ? `<button class="tx" data-id="${t.id}" title="Delete this team">&times;</button>` : ''}
-    </div>`;
-  const tabsHtml = sorted.filter(t=>!t.buyer).map(tabHtml).join('') + allTabHtml + sorted.filter(t=>t.buyer).map(tabHtml).join('');
+      <span class="tlabel">${esc(t.buyer)}</span>
+      <button class="tx" data-id="${t.id}" title="Delete this team">&times;</button>
+    </div>`).join('');
 
-  const used = tab ? dT.filter(t=>t.id!==tab.id).map(t=>t.buyer) : [];
+  const addCtl = state.addOpen
+    ? (state.addOther
+        ? '<input type="text" id="teamOther" class="team-sel" placeholder="Enter buyer...">'
+        : `<select id="teamSel" class="team-sel"><option value="" selected disabled>Select team</option>${BUYERS.map(b=>`<option value="${esc(b)}">${esc(b)}</option>`).join('')}</select>`)
+    : '';
+
+  // table columns: No. | Date | (Buyer, All tab with no buyer picked) | Factory | Section | Finding | Photo
   let panel = '';
   if(isAll){
     const { from, to } = allRange();
     const list = allRows();
+    const withBuyer = !state.filter.buyer;
+    const NC = withBuyer ? 7 : 6;
     let body = '';
     list.forEach((r, i)=>{
       const isStart = i===0 || list[i-1].gid !== r.gid;
@@ -708,7 +735,7 @@ function render(){
       body += `<tr class="band-${i%2} ${isStart?'gstart':''}">
         <td class="cell num">${i+1}</td>
         <td class="cell dte">${esc(fmtShort(r.date))}</td>
-        <td class="cell txt c">${esc(r.buyer)}</td>
+        ${withBuyer ? `<td class="cell txt c">${esc(r.buyer)}</td>` : ''}
         <td class="cell txt c">${esc(r.factory)}</td>
         ${isStart ? `<td class="cell sec txt c" rowspan="${span}">${esc(secLabel(r))}</td>` : ''}
         <td class="cell txt">${esc(r.finding)}</td>
@@ -720,58 +747,53 @@ function render(){
         <label class="field">From <input type="date" id="fFrom" value="${esc(from)}"></label>
         <label class="field">To <input type="date" id="fTo" value="${esc(to)}"></label>
         <label class="field">Buyer <select id="fBuyer"><option value="">All buyers</option>${allBuyerList().map(b=>`<option value="${esc(b)}"${b===state.filter.buyer?' selected':''}>${esc(b)}</option>`).join('')}</select></label>
+        <label class="field">Factory <select id="fFactory"><option value="">All factories</option>${FACTORIES.map(f=>`<option value="${esc(f)}"${f===state.filter.factory?' selected':''}>${esc(f)}</option>`).join('')}</select></label>
         <button class="btn btn-steel btn-sm push" id="reviseBtn">Revise</button>
       </div>
       <div class="sheet-wrap">
-        <table class="sheet" style="min-width:900px">
-          <colgroup><col style="width:50px"><col style="width:96px"><col style="width:120px"><col style="width:110px"><col style="width:130px"><col><col style="width:240px"></colgroup>
+        <table class="sheet" style="min-width:860px">
+          <colgroup><col style="width:50px"><col style="width:96px">${withBuyer ? '<col style="width:120px">' : ''}<col style="width:110px"><col style="width:130px"><col><col style="width:240px"></colgroup>
           <thead>
-            <tr><th colspan="7" class="title-cell"><input type="text" class="title-input" id="titleInput" value="${esc(state.title)}"></th></tr>
-            <tr><th class="col">No.</th><th class="col">Date</th><th class="col">Buyer</th><th class="col">Factory</th><th class="col">Section</th><th class="col">Finding</th><th class="col">Photo</th></tr>
+            <tr><th colspan="${NC}" class="title-cell"><div class="title-text">Finding</div></th></tr>
+            <tr><th class="col">No.</th><th class="col">Date</th>${withBuyer ? '<th class="col">Buyer</th>' : ''}<th class="col">Factory</th><th class="col">Section</th><th class="col">Finding</th><th class="col">Photo</th></tr>
           </thead>
-          <tbody>${body || ''}</tbody>
+          <tbody>${body}</tbody>
         </table>
       </div>
       ${list.length ? '' : '<div class="empty-state">No entries for this selection.</div>'}`;
   }else{
-    const isOth = isOtherBuyer(tab.buyer);
-    const buyerOpts = '<option value=""' + (tab.buyer ? '' : ' selected') + ' disabled>Select buyer</option>'
-      + BUYERS.map(b => `<option value="${esc(b)}"${(isOth ? b==='Other' : b===tab.buyer)?' selected':''}${(b!=='Other' && used.indexOf(b)>=0)?' disabled':''}>${esc(b)}</option>`).join('');
-    const metaRow = `
+    const view = tabView(tab);
+    let body = '';
+    view.forEach((r, i)=>{
+      const isStart = i===0 || view[i-1].gid !== r.gid;
+      let span = 0;
+      if(isStart){ for(let j=i; j<view.length && view[j].gid===r.gid; j++) span++; }
+      const pend = state.pending[r.id] || [];
+      const secOpts = '<option value=""' + (r.section ? '' : ' selected') + ' disabled>Select section</option>'
+        + (r.section && SECTIONS.indexOf(r.section) < 0 ? `<option value="${esc(r.section)}" selected>${esc(r.section)}</option>` : '')
+        + SECTIONS.map(s => `<option value="${esc(s)}"${s===r.section?' selected':''}>${esc(s)}</option>`).join('');
+      body += `<tr class="band-${i%2} ${isStart?'gstart':''}">
+        <td class="cell num">${i+1}</td>
+        <td class="cell dte">${esc(fmtShort(r.date))}</td>
+        <td class="cell txt c">${esc(r.factory)}</td>
+        ${isStart ? `<td class="cell sec" rowspan="${span}"><select class="f-sec" data-gid="${r.gid}">${secOpts}</select>${r.section==='Other' ? `<input type="text" class="f-other" data-gid="${r.gid}" placeholder="Enter section..." value="${esc(r.sectionOther)}">` : ''}</td>` : ''}
+        <td class="cell fnd"><textarea class="f-fnd" data-id="${r.id}" placeholder="Type finding here..." rows="1">${esc(r.finding)}</textarea></td>
+        <td class="cell pho">${photoCell(r, true, pend)}</td>
+        <td class="delcol"><button class="btn btn-sm btn-red del" data-id="${r.id}" title="Delete row">&times;</button></td>
+      </tr>`;
+    });
+    panel = `
       <div class="meta-row">
-        <label class="field f-date">Date <input type="date" id="dateInput" value="${esc(state.date)}"></label>
-        <label class="field f-buyer">Buyer <select id="buyerSel">${buyerOpts}</select></label>
-        ${isOth ? `<input type="text" id="buyerOther" class="f-buyer-other" placeholder="Enter buyer..." value="${esc(tab.buyer==='Other' ? '' : tab.buyer)}">` : ''}
-      </div>`;
-    if(!tab.buyer){
-      panel = metaRow + `<div class="empty-state">Select a buyer to start entering findings.</div>`;
-    }else{
-      const view = viewRows(tab.buyer);
-      let body = '';
-      view.forEach((r, i)=>{
-        const isStart = i===0 || view[i-1].gid !== r.gid;
-        let span = 0;
-        if(isStart){ for(let j=i; j<view.length && view[j].gid===r.gid; j++) span++; }
-        const pend = state.pending[r.id] || [];
-        const secOpts = '<option value=""' + (r.section ? '' : ' selected') + ' disabled>Select section</option>'
-          + (r.section && SECTIONS.indexOf(r.section) < 0 ? `<option value="${esc(r.section)}" selected>${esc(r.section)}</option>` : '')
-          + SECTIONS.map(s => `<option value="${esc(s)}"${s===r.section?' selected':''}>${esc(s)}</option>`).join('');
-        body += `<tr class="band-${i%2} ${isStart?'gstart':''}">
-          <td class="cell num">${i+1}</td>
-          <td class="cell dte">${esc(fmtShort(r.date))}</td>
-          <td class="cell fac"><textarea class="f-fac" data-id="${r.id}" placeholder="Factory" rows="1">${esc(r.factory)}</textarea></td>
-          ${isStart ? `<td class="cell sec" rowspan="${span}"><select class="f-sec" data-gid="${r.gid}">${secOpts}</select>${r.section==='Other' ? `<input type="text" class="f-other" data-gid="${r.gid}" placeholder="Enter section..." value="${esc(r.sectionOther)}">` : ''}</td>` : ''}
-          <td class="cell fnd"><textarea class="f-fnd" data-id="${r.id}" placeholder="Type finding here..." rows="1">${esc(r.finding)}</textarea></td>
-          <td class="cell pho">${photoCell(r, true, pend)}</td>
-          <td class="delcol"><button class="btn btn-sm btn-red del" data-id="${r.id}" title="Delete row">&times;</button></td>
-        </tr>`;
-      });
-      panel = metaRow + `
+        <label class="field">Date <input type="date" id="tDate" value="${esc(tab.date)}"></label>
+        <label class="field">Factory <select id="tFactory"><option value=""${tab.factory?'':' selected'} disabled>Select factory</option>${FACTORIES.map(f=>`<option value="${esc(f)}"${f===tab.factory?' selected':''}>${esc(f)}</option>`).join('')}</select></label>
+        <label class="field">Auditor <input type="text" id="tAuditor" placeholder="Auditor" value="${esc(tab.auditor)}"></label>
+        <label class="field">Reason <input type="text" id="tReason" placeholder="Reason" value="${esc(tab.reason)}"></label>
+      </div>
       <div class="sheet-wrap">
         <table class="sheet">
           <colgroup><col style="width:56px"><col style="width:96px"><col style="width:110px"><col style="width:140px"><col><col style="width:240px"><col style="width:34px"></colgroup>
           <thead>
-            <tr><th colspan="6" class="title-cell"><input type="text" class="title-input" id="titleInput" value="${esc(state.title)}"></th><th class="delcol"></th></tr>
+            <tr><th colspan="6" class="title-cell"><div class="title-text" id="tblTitle">${esc(titleFor(tab))}</div></th><th class="delcol"></th></tr>
             <tr><th class="col">No.</th><th class="col">Date</th><th class="col">Factory</th><th class="col">Section</th><th class="col">Finding</th><th class="col">Photo</th><th class="delcol"></th></tr>
           </thead>
           <tbody>${body}</tbody>
@@ -780,19 +802,19 @@ function render(){
       <div class="toolbar">
         <button class="btn btn-steel" id="addRowBtn">+ Add row</button>
         <button class="btn" id="addSecBtn">+ Add new section</button>
-      </div>`;
-    }
+      </div>
+      ${view.length ? '' : '<div class="hint" style="margin-top:8px;color:var(--sub);font-size:12px;">Set Date and Factory above, then press + Add row. New rows take the Date and Factory shown above at that moment.</div>'}`;
   }
 
   const delTab = state.tabs.find(t=>t.id===state.confirmTabId);
   const confirmText = state.confirmTabId
-    ? (delTab && delTab.buyer ? `Delete the ${esc(delTab.buyer)} entries of ${esc(fmtShort(delTab.date))}? Earlier days are kept.` : 'Delete this tab?')
+    ? `Delete the ${esc(delTab ? delTab.buyer : '')} tab and the entries added in it?`
     : 'Are you sure you want to delete this row?';
 
   app.innerHTML = header + `
     <div class="tabbar">
       <div class="tabs">${tabsHtml}</div>
-      <button class="btn btn-steel btn-sm" id="addTeamBtn">+ Add Team</button>
+      <div class="tabbar-right">${addCtl}<button class="btn btn-steel btn-sm" id="addTeamBtn">+ Add Team</button></div>
     </div>
     <div class="panel">
       ${panel}
@@ -814,43 +836,39 @@ function render(){
   const $ = id => document.getElementById(id);
   const on = (id, ev, fn) => { const el = $(id); if(el) el[ev] = fn; };
 
-  on('titleInput', 'oninput', e => { state.title = e.target.value; titleDirty = true; scheduleSave(); });
-
-  document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{ if(state.activeId!==t.dataset.id){ state.activeId = t.dataset.id; render(); } });
+  document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{ if(state.activeId!==t.dataset.id){ state.activeId = t.dataset.id; state.error = ''; render(); } });
   document.querySelectorAll('.tx').forEach(b=>b.onclick=e=>{ e.stopPropagation(); state.confirmTabId = b.dataset.id; render(); });
-  on('addTeamBtn', 'onclick', addTeam);
+
+  // Add Team: a dropdown appears on the left of the button; picking a team adds a tab with that name
+  on('addTeamBtn', 'onclick', ()=>{
+    state.addOpen = !state.addOpen; state.addOther = false; render();
+    const c = $('teamSel'); if(c) c.focus();
+  });
+  on('teamSel', 'onchange', e => {
+    if(e.target.value === 'Other'){ state.addOther = true; render(); const o = $('teamOther'); if(o) o.focus(); }
+    else addTab(e.target.value);
+  });
+  on('teamOther', 'onchange', e => {
+    const name = e.target.value.trim();
+    if(name) addTab(name); else { state.addOpen = false; state.addOther = false; render(); }
+  });
+  on('teamOther', 'onkeydown', e => { if(e.key === 'Escape'){ state.addOpen = false; state.addOther = false; render(); } });
 
   if(isAll){
     on('fFrom', 'onchange', e => { state.filter.from = e.target.value || null; render(); });
     on('fTo', 'onchange', e => { state.filter.to = e.target.value || null; render(); });
-    on('fBuyer', 'onchange', e => { state.filter.buyer = e.target.value; render(); });
+    on('fBuyer', 'onchange', e => { state.filter.buyer = e.target.value; state.error = ''; render(); });
+    on('fFactory', 'onchange', e => { state.filter.factory = e.target.value; render(); });
     on('reviseBtn', 'onclick', revise);
   }else{
-    on('dateInput', 'onchange', e => { state.date = e.target.value || todayISO(); render(); });
-    on('buyerSel', 'onchange', e => {
-      const nb = e.target.value, old = tab.buyer;
-      if(old) state.rows.forEach(r=>{ if(r.date===tab.date && r.buyer===old) r.buyer = nb; });   // today's entries follow the tab
-      tab.buyer = nb;
-      if(!viewRows(nb).length) state.rows.push(makeRow({ buyer:nb, date:tab.date }));
-      markDay(tab.date); state.error = ''; render();
-      if(nb === 'Other'){ const o = document.getElementById('buyerOther'); if(o) o.focus(); }
-    });
-    on('buyerOther', 'onchange', e => {
-      const name = e.target.value.trim() || 'Other', old = tab.buyer;
-      if(name === old) return;
-      if(name !== 'Other' && used.indexOf(name) >= 0){ state.error = 'That buyer already has a tab for this date.'; render(); return; }
-      state.rows.forEach(r=>{ if(r.date===tab.date && r.buyer===old) r.buyer = name; });
-      tab.buyer = name;
-      if(!viewRows(name).length) state.rows.push(makeRow({ buyer:name, date:tab.date }));
-      markDay(tab.date); state.error = ''; render();
-    });
+    on('tDate', 'onchange', e => { tab.date = e.target.value || todayISO(); markDay(tab.created); });
+    on('tFactory', 'onchange', e => { tab.factory = e.target.value; markDay(tab.created); });
+    on('tAuditor', 'oninput', e => { tab.auditor = e.target.value; markDay(tab.created); });
+    on('tReason', 'oninput', e => { tab.reason = e.target.value; markDay(tab.created); const t = $('tblTitle'); if(t) t.textContent = titleFor(tab); });
 
     document.querySelectorAll('textarea').forEach(autosize);
     document.querySelectorAll('textarea.f-fnd').forEach(ta=>{
       ta.oninput = ()=>{ const r = findRow(ta.dataset.id); if(r){ r.finding = ta.value; markDay(r.date); } autosize(ta); };
-    });
-    document.querySelectorAll('textarea.f-fac').forEach(ta=>{
-      ta.oninput = ()=>{ const r = findRow(ta.dataset.id); if(r){ r.factory = ta.value; markDay(r.date); } autosize(ta); };
     });
     document.querySelectorAll('select.f-sec').forEach(sel=>{
       sel.onchange = ()=>{
@@ -885,14 +903,12 @@ function render(){
     if(state.confirmTabId){
       const t = state.tabs.find(x=>x.id===state.confirmTabId);
       if(t){
-        if(t.buyer){
-          const gone = state.rows.filter(r=>r.date===t.date && r.buyer===t.buyer);   // only that day's entries
-          gone.forEach(r => r.photos.forEach(fid => api({ action:'deletePhoto', fileId: fid }).catch(()=>{})));
-          state.rows = state.rows.filter(r=>gone.indexOf(r) < 0);
-        }
+        const gone = state.rows.filter(r=>r.tabId===t.id);            // only what was entered in this tab
+        gone.forEach(r => { r.photos.forEach(fid => api({ action:'deletePhoto', fileId: fid }).catch(()=>{})); markDay(r.date); });
+        state.rows = state.rows.filter(r=>gone.indexOf(r) < 0);
         state.tabs = state.tabs.filter(x=>x!==t);
-        if(state.activeId === t.id) state.activeId = null;
-        markDay(t.date);
+        if(state.activeId === t.id) state.activeId = 'all';
+        markDay(t.created);
       }
       state.confirmTabId = null; render();
       return;
@@ -901,8 +917,7 @@ function render(){
     if(row){
       row.photos.forEach(fid => api({ action:'deletePhoto', fileId: fid }).catch(()=>{}));
       state.rows = state.rows.filter(r=>r!==row);
-      if(!viewRows(row.buyer).length) state.rows.push(makeRow({ buyer:row.buyer, date:state.date }));
-      markDay(row.date); markDay(state.date);
+      markDay(row.date);
     }
     state.confirmDeleteId = null; render();
   };
