@@ -184,7 +184,7 @@ function makeTab(o){
   o = o || {};
   const f = o.filter && typeof o.filter === 'object' ? { from:o.filter.from || '', to:o.filter.to || '', buyer:o.filter.buyer || '', factory:o.filter.factory || '' } : null;
   return { id:o.id || uid(), created:o.created || '', buyer:o.buyer || '', date:o.date || o.created || '', factory:o.factory || '',
-           auditor:o.auditor || '', reason:o.reason || '', filter:f };
+           auditor:o.auditor || '', reason:o.reason || '', filter:f, closed:!!o.closed };
 }
 function photoSrc(fileId, size){ return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(fileId) + '&sz=w' + (size || 600); }
 
@@ -211,7 +211,7 @@ function dateSort(a,b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }
 /* tabs shown in the bar: the ones created today, A -> Z by buyer */
 function todayTabs(){
   const t = todayISO();
-  return state.tabs.filter(x=>x.created===t).slice().sort((a,b)=>a.buyer.toLowerCase().localeCompare(b.buyer.toLowerCase()));
+  return state.tabs.filter(x=>x.created===t && !x.closed).slice().sort((a,b)=>a.buyer.toLowerCase().localeCompare(b.buyer.toLowerCase()));
 }
 function matchFilter(r, f){
   return r.date >= f.from && r.date <= f.to && (!f.buyer || r.buyer === f.buyer) && (!f.factory || r.factory === f.factory);
@@ -256,7 +256,7 @@ function snapshot(tabs, rows){ return JSON.stringify([tabs, rows]); }
 
 function dayPayload(date){
   const tabs = state.tabs.filter(t=>t.created===date).map(t=>({
-    id:t.id, buyer:t.buyer, date:t.date, factory:t.factory, auditor:t.auditor, reason:t.reason, filter:t.filter
+    id:t.id, buyer:t.buyer, date:t.date, factory:t.factory, auditor:t.auditor, reason:t.reason, filter:t.filter, closed:t.closed
   }));
   const rows = state.rows.filter(r=>r.date===date).map(r=>({
     id:r.id, gid:r.gid, tabId:r.tabId, buyer:r.buyer, factory:r.factory, section:r.section, sectionOther:r.sectionOther, finding:r.finding, photos:r.photos
@@ -711,7 +711,7 @@ function render(){
   const tabsHtml = `<div class="tab ${isAll?'active':''}" data-id="all"><span class="tlabel">All</span></div>` + tT.map(t => `
     <div class="tab ${t.id===state.activeId?'active':''}" data-id="${t.id}">
       <span class="tlabel">${esc(t.buyer)}</span>
-      <button class="tx" data-id="${t.id}" title="Delete this team">&times;</button>
+      <button class="tx" data-id="${t.id}" title="Close tab">&times;</button>
     </div>`).join('');
 
   const addCtl = state.addOpen
@@ -803,7 +803,7 @@ function render(){
         <button class="btn btn-steel" id="addRowBtn">+ Add row</button>
         <button class="btn" id="addSecBtn">+ Add new section</button>
       </div>
-      ${view.length ? '' : '<div class="hint" style="margin-top:8px;color:var(--sub);font-size:12px;">Set Date and Factory above, then press + Add row. New rows take the Date and Factory shown above at that moment.</div>'}`;
+`;
   }
 
   const delTab = state.tabs.find(t=>t.id===state.confirmTabId);
@@ -837,7 +837,11 @@ function render(){
   const on = (id, ev, fn) => { const el = $(id); if(el) el[ev] = fn; };
 
   document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{ if(state.activeId!==t.dataset.id){ state.activeId = t.dataset.id; state.error = ''; render(); } });
-  document.querySelectorAll('.tx').forEach(b=>b.onclick=e=>{ e.stopPropagation(); state.confirmTabId = b.dataset.id; render(); });
+  document.querySelectorAll('.tx').forEach(b=>b.onclick=e=>{      // close = hide the tab only; its entries stay in the All tab
+    e.stopPropagation();
+    const t = state.tabs.find(x=>x.id===b.dataset.id);
+    if(t){ t.closed = true; if(state.activeId === t.id) state.activeId = 'all'; markDay(t.created); render(); }
+  });
 
   // Add Team: a dropdown appears on the left of the button; picking a team adds a tab with that name
   on('addTeamBtn', 'onclick', ()=>{
