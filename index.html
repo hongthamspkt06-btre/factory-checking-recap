@@ -146,15 +146,13 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script>
-/* ====== CONFIG: paste your Apps Script Web App URL (ends with /exec) ====== */
-const GAS_API_URL = "https://script.google.com/macros/s/AKfycbz91tZWsJrt4_kXeK3cokKr5l3j15BhyOLR_Jh9tMZ32cvyR5ntyKHu4ab2YFaYwW8/exec";
-/* ========================================================================= */
+/* API lives on the same site (Cloudflare Pages Functions: /api/data and /api/photo, backed by D1 + R2) */
 
 const MAX_PHOTO_DIM = 1024;
 const PHOTO_QUALITY = 0.7;
 const SAVE_DELAY_MS = 1200;
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const NOT_CONFIGURED = !GAS_API_URL || GAS_API_URL.indexOf('PASTE_YOUR') === 0;
+const NOT_CONFIGURED = false;
 
 const BUYERS = ['A&F','AEO','Pink',"Carter's",'CostCo','Cotton-On','Target','Uniqlo','Wal-Mart','Lab','Other'];
 const FACTORIES = ['Factory 1','Factory 2','Factory 3','Factory 4','Factory 6','Factory 7'];
@@ -186,7 +184,7 @@ function makeTab(o){
   return { id:o.id || uid(), created:o.created || '', buyer:o.buyer || '', date:o.date || o.created || '', factory:o.factory || '',
            auditor:o.auditor || '', reason:o.reason || '', filter:f, closed:!!o.closed };
 }
-function photoSrc(fileId, size){ return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(fileId) + '&sz=w' + (size || 600); }
+function photoSrc(fileId){ return '/api/photo/' + encodeURIComponent(fileId); }
 
 let state = {
   loaded:false, loading:true, loadError:'',
@@ -266,10 +264,9 @@ function dayPayload(date){
 
 /* ---------- API ---------- */
 async function api(payload){
-  // text/plain keeps this a "simple" request (no CORS preflight) for Apps Script
-  const res = await fetch(GAS_API_URL, {
+  const res = await fetch('/api/data', {
     method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)
   });
   if(!res.ok) throw new Error('HTTP ' + res.status);
@@ -277,6 +274,16 @@ async function api(payload){
   if(!out.success) throw new Error(out.error || 'Server error');
   return out;
 }
+
+async function uploadPhoto(dataUrl){
+  const blob = await (await fetch(dataUrl)).blob();
+  const res = await fetch('/api/photo', { method:'POST', headers:{ 'Content-Type': blob.type || 'image/jpeg' }, body: blob });
+  if(!res.ok) throw new Error('HTTP ' + res.status);
+  const out = await res.json();
+  if(!out.success) throw new Error(out.error || 'Upload failed');
+  return out;
+}
+function deletePhoto(id){ return fetch('/api/photo/' + encodeURIComponent(id), { method:'DELETE' }); }
 
 /* ---------- Status pill (updated in place so typing is never interrupted) ---------- */
 function setStatus(kind, text){
@@ -346,7 +353,7 @@ async function flushSave(){
 }
 
 /* ---------- Live sync: pick up changes made on other devices ---------- */
-const POLL_MS = 8000;
+const POLL_MS = 15000;
 let polling = false;
 function busy(){
   const ae = document.activeElement;
@@ -404,10 +411,10 @@ async function handleFiles(files){
       const dataUrl = await compressImage(f);
       (state.pending[rowId] = state.pending[rowId] || []).push({ tmp, src: dataUrl });
       render();
-      const out = await api({ action:'uploadPhoto', dataUrl });
+      const out = await uploadPhoto(dataUrl);
       const row = findRow(rowId);
       if(row){ localPhotos[out.fileId] = dataUrl; row.photos.push(out.fileId); markDay(row.date); }
-      else api({ action:'deletePhoto', fileId: out.fileId }).catch(()=>{});
+      else deletePhoto(out.fileId).catch(()=>{});
     }catch(e){
       state.error = 'Photo upload failed: ' + e.message;
     }
@@ -472,33 +479,14 @@ function applyScroll(){
 
 /* ---------- Export Excel (exports what the current tab shows) ---------- */
 async function fetchPhoto(fileId){
-  // 1) via Apps Script (no CORS issue)
   try{
-    const out = await api({ action:'getPhoto', fileId });
-    if(out.base64){
-      const bin = atob(out.base64), bytes = new Uint8Array(bin.length);
-      for(let i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
-      const bmp = await createImageBitmap(new Blob([bytes], { type: out.mime }));
-      return { buffer: bytes.buffer, ext: out.mime.indexOf('png')>=0 ? 'png' : 'jpeg', w: bmp.width, h: bmp.height };
-    }
-  }catch(e){ /* fall back to direct URLs */ }
-  // 2) direct URLs
-  const urls = [
-    'https://lh3.googleusercontent.com/d/' + encodeURIComponent(fileId) + '=w800',
-    photoSrc(fileId, 800)
-  ];
-  for(const u of urls){
-    try{
-      const res = await fetch(u, { credentials:'omit' });
-      if(!res.ok) continue;
-      const blob = await res.blob();
-      if(!blob.type || blob.type.indexOf('image/')!==0) continue;
-      const bmp = await createImageBitmap(blob);
-      const ext = blob.type.indexOf('png')>=0 ? 'png' : 'jpeg';
-      return { buffer: await blob.arrayBuffer(), ext, w: bmp.width, h: bmp.height };
-    }catch(e){ /* try next */ }
-  }
-  return null;
+    const res = await fetch(photoSrc(fileId));
+    if(!res.ok) return null;
+    const blob = await res.blob();
+    if(!blob.type || blob.type.indexOf('image/')!==0) return null;
+    const bmp = await createImageBitmap(blob);
+    return { buffer: await blob.arrayBuffer(), ext: blob.type.indexOf('png')>=0 ? 'png' : 'jpeg', w: bmp.width, h: bmp.height };
+  }catch(e){ return null; }
 }
 
 function buildSheet(wb, name, titleText, auditor, rows, withBuyer, imgs){
@@ -587,7 +575,7 @@ function buildSheet(wb, name, titleText, auditor, rows, withBuyer, imgs){
       const im = imgs[p];
       if(!im){
         const link = ws.getCell(rn, PHOTO_COL);
-        const url = 'https://drive.google.com/file/d/' + p + '/view';
+        const url = location.origin + photoSrc(p);
         link.value = { text:'Photo (open link)', hyperlink:url };
         link.font = { ...FONT, color:{argb:'FF0563C1'}, underline:true };
         return;
@@ -893,7 +881,7 @@ function render(){
       if(!r) return;
       const [fid] = r.photos.splice(+b.dataset.k, 1);
       markDay(r.date); render();
-      if(fid) api({ action:'deletePhoto', fileId: fid }).catch(()=>{});
+      if(fid) deletePhoto(fid).catch(()=>{});
     });
     document.querySelectorAll('.del').forEach(b=>b.onclick=()=>{ state.confirmDeleteId = b.dataset.id; render(); });
 
@@ -908,7 +896,7 @@ function render(){
       const t = state.tabs.find(x=>x.id===state.confirmTabId);
       if(t){
         const gone = state.rows.filter(r=>r.tabId===t.id);            // only what was entered in this tab
-        gone.forEach(r => { r.photos.forEach(fid => api({ action:'deletePhoto', fileId: fid }).catch(()=>{})); markDay(r.date); });
+        gone.forEach(r => { r.photos.forEach(fid => deletePhoto(fid).catch(()=>{})); markDay(r.date); });
         state.rows = state.rows.filter(r=>gone.indexOf(r) < 0);
         state.tabs = state.tabs.filter(x=>x!==t);
         if(state.activeId === t.id) state.activeId = 'all';
@@ -919,7 +907,7 @@ function render(){
     }
     const row = findRow(state.confirmDeleteId);
     if(row){
-      row.photos.forEach(fid => api({ action:'deletePhoto', fileId: fid }).catch(()=>{}));
+      row.photos.forEach(fid => deletePhoto(fid).catch(()=>{}));
       state.rows = state.rows.filter(r=>r!==row);
       markDay(row.date);
     }
