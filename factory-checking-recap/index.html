@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="en" translate="no" class="notranslate">
+<head>
+<meta charset="UTF-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factory Checking Recap</title>
+<style>
+  :root{
+    --bg:#D5D8DC; --panel:#ffffff; --panel2:#f2f3f5; --border:#d9dce1;
+    --text:#20242c; --sub:#68707c; --amber:#b45309; --green:#15803d;
+    --red:#dc2626; --red-dim:#fbe1df; --steel:#2f6fed; --navy:#1B3A63;
+  }
+  *{box-sizing:border-box;font-family:inherit;}
+  html{background:#D5D8DC;}
+  body{background:var(--bg);color:var(--text);font-family:"Segoe UI","Malgun Gothic",Arial,sans-serif;font-size:12px;margin:0;padding:0;}
+  #app{max-width:1225px;margin:0 auto;padding:20px 18px 60px;}
+
+  .app-header{background:var(--navy);color:#fff;height:56.7px;min-height:56.7px;display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 20px;border-radius:12px;font-size:19px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;margin:0 0 18px 0;}
+  .header-right{display:flex;align-items:center;gap:12px;text-transform:none;letter-spacing:normal;font-size:12px;font-weight:600;}
+  .sync-pill{display:flex;align-items:center;gap:6px;color:#fff;}
+  .dot{width:8px;height:8px;border-radius:50%;background:#4ade80;}
+  .dot.saving,.dot.pending{background:#fbbf24;}
+  .dot.saving{animation:pulse 1s infinite;}
+  .dot.err{background:#f87171;}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+  .btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:var(--panel2);color:var(--text);border-radius:6px;padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer;transition:all .15s ease;white-space:nowrap;}
+  .btn:hover{border-color:var(--steel);background:#e8edfc;}
+  .btn:disabled{opacity:.4;cursor:not-allowed;}
+  .btn-steel{background:var(--steel);border-color:var(--steel);color:#fff;}
+  .btn-steel:hover{filter:brightness(1.08);background:var(--steel);color:#fff;}
+  .btn-green{background:#15803d;border-color:#15803d;color:#fff;}
+  .btn-green:hover{filter:brightness(1.1);background:#15803d;color:#fff;}
+  .btn-red{color:var(--red);}
+  .btn-danger{background:var(--red);border-color:var(--red);color:#fff;}
+  .btn-danger:hover{filter:brightness(1.08);background:var(--red);color:#fff;}
+  .btn-sm{padding:4px 8px;font-size:12px;}
+
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:16px;box-shadow:0 1px 2px rgba(20,24,32,.04);}
+  .empty-state{padding:36px 10px;text-align:center;color:var(--sub);font-size:13px;}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:center;}
+  .inline-msg{margin-top:10px;font-size:12px;padding:8px 12px;border-radius:6px;background:var(--red-dim);color:var(--red);}
+
+  /* Team tabs (Add Team on the right of the same row) */
+  .tabbar{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin:0 0 -1px 0;position:relative;z-index:1;}
+  .tabs{display:flex;gap:4px;flex-wrap:wrap;flex:1;min-width:0;}
+  .tab{display:inline-flex;align-items:center;gap:8px;width:132px;padding:8px 10px;border:1px solid var(--navy);border-bottom:none;border-radius:8px 8px 0 0;background:var(--navy);color:rgba(255,255,255,.7);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;}
+  .tab:hover{color:#fff;filter:brightness(1.15);}
+  .tab.active{color:#fff;box-shadow:inset 0 3px 0 #7aa7ff;}
+  .tab .tlabel{flex:1;min-width:0;text-align:center;overflow:hidden;text-overflow:ellipsis;}
+  .tab .tx{border:none;background:transparent;color:inherit;font-size:15px;line-height:1;padding:0 2px;cursor:pointer;opacity:.55;}
+  .tab .tx:hover{opacity:1;color:#ff8a8a;}
+
+
+  /* Date (left) / Buyer (center) row above the table */
+  .meta-row{display:grid;display:flex;align-items:center;justify-content:flex-start;gap:18px;flex-wrap:wrap;margin-bottom:6px;}
+  .meta-row .field{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;}
+  .meta-row input[type=date], .meta-row select{border:1px solid var(--border);background:#fff;border-radius:6px;padding:2px 8px;height:26px;font-size:12px;color:var(--text);outline:none;}
+  .meta-row select{min-width:150px;}
+  .meta-row select option{font-size:12px;text-align:left;}
+  .meta-row input[type=text]{border:1px solid var(--border);border-radius:6px;padding:2px 8px;height:26px;font-size:12px;width:150px;outline:none;background:#fff;}
+  .meta-row input[type=text]:focus{border-color:var(--steel);box-shadow:0 0 0 2px rgba(47,111,237,.2);}
+  .tabbar-right{display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-shrink:0;}
+  .tabbar-right .team-sel{border:1px solid var(--border);border-radius:6px;padding:0 8px;height:30px;font-size:12px;background:#fff;color:var(--text);outline:none;max-width:160px;}
+  .tabbar-right .team-sel:focus{border-color:var(--steel);box-shadow:0 0 0 2px rgba(47,111,237,.2);}
+  .title-text{font-size:16px;font-weight:700;padding:4px;text-align:center;min-height:26px;}
+  .meta-row input.f-buyer-other{border:1px solid var(--border);border-radius:6px;padding:2px 8px;height:26px;font-size:12px;width:150px;outline:none;}
+  .meta-row input.f-buyer-other:focus{border-color:var(--steel);box-shadow:0 0 0 2px rgba(47,111,237,.2);}
+  .meta-row .push{margin-left:auto;}
+  .meta-row .hint{font-size:12px;color:var(--sub);}
+  table.sheet td.dte{text-align:center;font-size:13px;}
+  table.sheet td.txt{padding:6px 10px;font-size:14px;white-space:pre-wrap;word-break:break-word;}
+  table.sheet td.txt.c{text-align:center;}
+  .meta-row input:focus, .meta-row select:focus{border-color:var(--steel);box-shadow:0 0 0 2px rgba(47,111,237,.2);}
+
+  .sheet-wrap{overflow:auto;-webkit-overflow-scrolling:touch;}
+  table.sheet{border-collapse:collapse;width:100%;min-width:760px;table-layout:fixed;background:#fff;}
+  table.sheet th, table.sheet td{border:1px solid #000;padding:0;vertical-align:middle;}
+  table.sheet thead th{position:sticky;z-index:3;box-shadow:inset 0 0 0 1px #000;}
+  table.sheet thead tr:first-child th{top:0;}
+  table.sheet thead th.delcol{background:#fff !important;box-shadow:none;}
+  table.sheet .title-cell{background:#fff;text-align:center;padding:10px;}
+  table.sheet thead th.title-cell{border:none;box-shadow:none;}
+  table.sheet .title-input{width:100%;border:none;background:transparent;text-align:center;font-size:16px;font-weight:700;outline:none;padding:4px;}
+  table.sheet .title-input:focus{background:#f4f8ff;}
+  table.sheet thead th.col{background:var(--steel);color:#fff;font-size:14px;font-weight:700;padding:9px 6px;text-align:center;}
+  table.sheet tr.band-0 td.cell{background:#fff;}
+  table.sheet tr.band-1 td.cell{background:#fff;}
+  table.sheet tr.gstart td.cell{border-top:2px solid #000;}
+  table.sheet td.num{text-align:center;font-size:14px;}
+  table.sheet td.sec{background:#fff !important;padding:4px;}
+  table.sheet td.sec select{width:100%;border:1px solid transparent;background:transparent;font-size:14px;text-align:center;text-align-last:center;outline:none;padding:6px 2px;cursor:pointer;border-radius:4px;}
+  table.sheet td.sec select option{font-size:13px;text-align:left;direction:ltr;}
+  table.sheet td.sec input.f-other{width:100%;margin-top:4px;border:1px solid var(--border);border-radius:4px;padding:5px 6px;font-size:13px;text-align:center;outline:none;background:#fff;}
+  table.sheet td.sec input.f-other:focus{border-color:var(--steel);box-shadow:0 0 0 2px rgba(47,111,237,.2);}
+  table.sheet td.sec select:hover{border-color:var(--border);}
+  table.sheet td.sec select:focus{background:#f4f8ff;box-shadow:inset 0 0 0 2px var(--steel);}
+  table.sheet td.fnd textarea, table.sheet td.fac textarea{
+    width:100%;border:none;background:transparent;font-size:14px;line-height:1.4;resize:none;outline:none;
+    padding:6px 10px;display:block;overflow:hidden;min-height:43px;
+  }
+  table.sheet td.fac textarea{text-align:center;}
+  table.sheet textarea:focus{background:#f4f8ff;box-shadow:inset 0 0 0 2px var(--steel);}
+  table.sheet td.pho{padding:4px;}
+  .photo-grid{display:flex;flex-wrap:wrap;gap:4px;justify-content:center;align-items:center;}
+  .pwrap{position:relative;}
+  .pwrap img{display:block;max-width:100%;max-height:78px;object-fit:cover;cursor:zoom-in;}
+  .pwrap.uploading img{opacity:.45;cursor:default;}
+  .pwrap .badge{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#000;}
+  .pwrap .px{position:absolute;top:0;right:0;background:rgba(220,38,38,.92);color:#fff;border:none;width:18px;height:18px;font-size:12px;line-height:18px;padding:0;cursor:pointer;display:none;}
+  .pwrap:hover .px{display:block;}
+  .photo-btns{display:flex;gap:4px;justify-content:center;margin-top:4px;}
+  .photo-btns .btn{padding:3px 8px;font-size:12px;}
+  .delcol{border:none !important;background:transparent !important;width:34px;text-align:center;}
+  .delcol .btn{padding:2px 7px;}
+  .del{opacity:.35;}
+  tr:hover .del{opacity:1;}
+
+  .modal-overlay{position:fixed;inset:0;background:rgba(20,24,32,.55);display:flex;align-items:center;justify-content:center;z-index:200;padding:16px;}
+  .modal-box{background:#fff;border-radius:12px;padding:22px 24px;max-width:320px;width:100%;text-align:center;box-shadow:0 10px 34px rgba(20,24,32,.25);}
+  .modal-box p{margin:0 0 18px;font-size:13px;line-height:1.5;}
+  .modal-actions{display:flex;gap:10px;justify-content:center;}
+  .modal-actions .btn{flex:1;justify-content:center;}
+  .viewer{background:transparent;box-shadow:none;max-width:95vw;padding:0;}
+  .viewer img{max-width:95vw;max-height:85vh;border-radius:8px;display:block;margin:0 auto 12px;background:#fff;}
+
+  @media (max-width:600px){
+    #app{padding:12px 10px 40px;}
+    .app-header{height:auto;min-height:56.7px;padding:10px 14px;font-size:15px;line-height:1.25;flex-wrap:wrap;}
+    .header-right{margin-left:auto;}
+    .meta-row select{min-width:130px;}
+    .tab{padding:7px 9px;font-size:12px;width:104px;}
+  }
+
+  @media print{
+    body{background:#fff;} .app-header,.toolbar,.delcol,.photo-btns,.px,.badge,.tabbar{display:none !important;}
+    .panel{border:none;box-shadow:none;padding:0;}
+  }
+</style>
+</head>
+<body>
+<div id="app" translate="no" class="notranslate"></div>
+<input type="file" id="fileUpload" accept="image/*" multiple style="display:none;">
+<input type="file" id="fileCamera" accept="image/*" capture="environment" style="display:none;">
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script>
+/* API lives on the same site (Cloudflare Pages Functions: /api/data and /api/photo, backed by D1 + R2) */
+
+const MAX_PHOTO_DIM = 1024;
+const PHOTO_QUALITY = 0.7;
+const SAVE_DELAY_MS = 1200;
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const NOT_CONFIGURED = false;
+
+const BUYERS = ['A&F','AEO','Pink',"Carter's",'CostCo','Cotton-On','Target','Uniqlo','Wal-Mart','Lab','Other'];
+const FACTORIES = ['Factory 1','Factory 2','Factory 3','Factory 4','Factory 6','Factory 7'];
+const SECTIONS = ['Unloading','Fabric WH','ACC WH','CAD','Cutting','Sample Room','Sewing Line','Endline QC','Ironing','Finishing QC','Tagging','MD','Folding','Packing','Drying Room','Carton Storage','Mezzanine','Stain Removal','Mending Room','QA Room','Mechanic Room','Loading','Lab','Other'];
+function secLabel(r){ return r.section==='Other' ? (r.sectionOther || 'Other') : r.section; }
+function buyerIdx(b){ const i = BUYERS.indexOf(b); return i < 0 ? 99 : i; }
+
+function uid(){ return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,7); }
+function esc(s){
+  return (s===undefined||s===null?'':String(s)).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function todayISO(){
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+function fmtShort(iso){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  return m ? m[3] + '/' + m[2] + '/' + m[1] : '';
+}
+/* rows and tabs are always built here, so key order is stable (needed for change detection) */
+function makeRow(o){
+  o = o || {};
+  return { id:o.id || uid(), gid:o.gid || uid(), tabId:o.tabId || '', date:o.date || '', buyer:o.buyer || '', factory:o.factory || '',
+           section:o.section || '', sectionOther:o.sectionOther || '', finding:o.finding || '', photos:Array.isArray(o.photos) ? o.photos : [] };
+}
+function makeTab(o){
+  o = o || {};
+  const f = o.filter && typeof o.filter === 'object' ? { from:o.filter.from || '', to:o.filter.to || '', buyer:o.filter.buyer || '', factory:o.filter.factory || '' } : null;
+  return { id:o.id || uid(), created:o.created || '', buyer:o.buyer || '', date:o.date || o.created || '', factory:o.factory || '',
+           auditor:o.auditor || '', reason:o.reason || '', filter:f, closed:!!o.closed };
+}
+function photoSrc(fileId){ return '/api/photo/' + encodeURIComponent(fileId); }
+
+let state = {
+  loaded:false, loading:true, loadError:'',
+  tabs:[],                            // team tabs: {id, created, buyer, date, factory, auditor, reason, filter}
+  rows:[],                            // every entry: {id,gid,tabId,date,buyer,factory,section,sectionOther,finding,photos}
+  version:'0',
+  activeId:'all',                     // 'all' or a tab id
+  filter:{ from:null, to:null, buyer:'', factory:'' },   // filter of the All tab
+  addOpen:false, addOther:false,      // Add Team dropdown
+  pending:{},                         // rowId -> [{tmp, src}] photos currently uploading
+  error:'', confirmDeleteId:null, confirmTabId:null, viewerSrc:null,
+  status:{ kind:'ok', text:'' }
+};
+let photoTargetId = null;
+let dirty = false, saving = false, saveTimer = null;
+const dirtyDays = new Set();
+const localPhotos = {};   // fileId -> local data URL, so a new photo shows instantly and never flashes blank
+
+function findRow(id){ return state.rows.find(r=>r.id===id) || null; }
+function dateSort(a,b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }
+
+/* tabs shown in the bar: the ones created today, A -> Z by buyer */
+function todayTabs(){
+  const t = todayISO();
+  return state.tabs.filter(x=>x.created===t && !x.closed).slice().sort((a,b)=>a.buyer.toLowerCase().localeCompare(b.buyer.toLowerCase()));
+}
+function matchFilter(r, f){
+  return r.date >= f.from && r.date <= f.to && (!f.buyer || r.buyer === f.buyer) && (!f.factory || r.factory === f.factory);
+}
+/* rows of a tab: the ones entered in it, plus (Revise tabs) every row that matches the filter it was opened with */
+function tabView(tab){
+  return state.rows.filter(r => r.tabId === tab.id || (tab.filter && matchFilter(r, tab.filter))).slice().sort(dateSort);
+}
+function latestDate(){ let m = ''; state.rows.forEach(r=>{ if(r.date > m) m = r.date; }); return m || todayISO(); }
+function allRange(){
+  const L = latestDate();
+  let from = state.filter.from || L, to = state.filter.to || L;
+  if(from > to){ const t = from; from = to; to = t; }
+  return { from, to };
+}
+function allRows(){
+  const { from, to } = allRange();
+  return state.rows.filter(r => matchFilter(r, { from, to, buyer:state.filter.buyer, factory:state.filter.factory }))
+    .slice().sort((a,c)=> dateSort(a,c) || buyerIdx(a.buyer) - buyerIdx(c.buyer) || (a.buyer < c.buyer ? -1 : a.buyer > c.buyer ? 1 : 0));
+}
+function allBuyerList(){
+  const extra = []; state.rows.forEach(r=>{ if(r.buyer && BUYERS.indexOf(r.buyer)<0 && extra.indexOf(r.buyer)<0) extra.push(r.buyer); });
+  return BUYERS.filter(b=>b!=='Other').concat(extra.sort());
+}
+function titleFor(tab){ return ((tab && tab.reason ? tab.reason.trim() : '') + ' Finding').trim(); }
+function markDay(d){ if(d) dirtyDays.add(d); scheduleSave(); }
+
+/* Server data -> app model. The server keeps one record per day: days[date] = {tabs, rows}.
+   A tab lives in the day it was created, a row in the day of its own date. */
+function normalize(d){
+  d = d || {};
+  const tabs = [], rows = [];
+  const days = d.days || {};
+  Object.keys(days).sort().forEach(key=>{
+    const day = days[key] || {};
+    (day.tabs || []).forEach(t => tabs.push(makeTab({ ...t, created:key })));
+    (day.rows || []).forEach(r => rows.push(makeRow({ ...r, date:key })));
+  });
+  return { tabs, rows };
+}
+function snapshot(tabs, rows){ return JSON.stringify([tabs, rows]); }
+
+function dayPayload(date){
+  const tabs = state.tabs.filter(t=>t.created===date).map(t=>({
+    id:t.id, buyer:t.buyer, date:t.date, factory:t.factory, auditor:t.auditor, reason:t.reason, filter:t.filter, closed:t.closed
+  }));
+  const rows = state.rows.filter(r=>r.date===date).map(r=>({
+    id:r.id, gid:r.gid, tabId:r.tabId, buyer:r.buyer, factory:r.factory, section:r.section, sectionOther:r.sectionOther, finding:r.finding, photos:r.photos
+  }));
+  return (tabs.length || rows.length) ? { tabs, rows } : null;
+}
+
+/* ---------- API ---------- */
+async function api(payload){
+  const res = await fetch('/api/data', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  if(!res.ok) throw new Error('HTTP ' + res.status);
+  const out = await res.json();
+  if(!out.success) throw new Error(out.error || 'Server error');
+  return out;
+}
+
+async function uploadPhoto(dataUrl){
+  const blob = await (await fetch(dataUrl)).blob();
+  const res = await fetch('/api/photo', { method:'POST', headers:{ 'Content-Type': blob.type || 'image/jpeg' }, body: blob });
+  if(!res.ok) throw new Error('HTTP ' + res.status);
+  const out = await res.json();
+  if(!out.success) throw new Error(out.error || 'Upload failed');
+  return out;
+}
+function deletePhoto(id){ return fetch('/api/photo/' + encodeURIComponent(id), { method:'DELETE' }); }
+
+/* ---------- Status pill (updated in place so typing is never interrupted) ---------- */
+function setStatus(kind, text){
+  state.status = { kind, text };
+  const el = document.getElementById('syncPill');
+  if(el) el.innerHTML = text ? `<span class="dot ${kind}"></span>${esc(text)}` : '';
+}
+
+
+/* ---------- Status pill (updated in place so typing is never interrupted) ---------- */
+function setStatus(kind, text){
+  state.status = { kind, text };
+  const el = document.getElementById('syncPill');
+  if(el) el.innerHTML = text ? `<span class="dot ${kind}"></span>${esc(text)}` : '';
+}
+
+/* ---------- Load / save ---------- */
+async function loadData(){
+  state.loading = true; state.loadError = ''; render();
+  try{
+    const out = await api({ action:'getData' });
+    const m = normalize(out.data);
+    state.tabs = m.tabs; state.rows = m.rows;
+    state.version = String(out.version || '0');
+    state.activeId = 'all';
+    state.loaded = true;
+    dirty = false;
+    setStatus('ok', 'Synced');
+  }catch(e){
+    state.loadError = 'Could not load data: ' + e.message;
+  }
+  state.loading = false;
+  render();
+}
+
+function scheduleSave(){
+  if(!state.loaded) return;
+  dirty = true;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushSave, SAVE_DELAY_MS);
+  setStatus('pending', 'Unsynced change');
+}
+
+async function flushSave(){
+  if(!state.loaded || saving || !dirty) return;
+  saving = true; dirty = false;
+  setStatus('saving', 'Syncing...');
+  // only the days that changed are sent, so a save stays small however much history exists
+  const list = Array.from(dirtyDays); dirtyDays.clear();
+  const days = {};
+  list.forEach(d => { days[d] = dayPayload(d); });
+  let ok = true;
+  try{
+    await api({ action:'saveData', data:{ days } });
+  }catch(e){
+    ok = false; dirty = true;
+    list.forEach(d => dirtyDays.add(d));
+    setStatus('err', 'Sync failed - retrying...');
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushSave, 5000);
+  }
+  saving = false;
+  if(ok){
+    if(dirty){ flushSave(); }
+    else setStatus('ok', 'Synced');
+  }
+}
+
+/* ---------- Live sync: pick up changes made on other devices ---------- */
+const POLL_MS = 15000;
+let polling = false;
+function busy(){
+  const ae = document.activeElement;
+  const typing = ae && (ae.tagName==='TEXTAREA' || ae.tagName==='INPUT' || ae.tagName==='SELECT');
+  return dirty || saving || pendingCount() > 0 || typing || state.addOpen || state.confirmDeleteId || state.confirmTabId || state.viewerSrc;
+}
+async function pollData(){
+  if(NOT_CONFIGURED || !state.loaded || polling || document.hidden || busy()) return;
+  polling = true;
+  try{
+    const out = await api({ action:'getData', since: state.version });   // server answers "unchanged" almost instantly
+    if(out.unchanged) return;
+    if(busy()) return;                       // user started editing while we were fetching
+    const m = normalize(out.data);
+    state.version = String(out.version || '0');
+    if(snapshot(m.tabs, m.rows) !== snapshot(state.tabs, state.rows)){
+      state.tabs = m.tabs; state.rows = m.rows;
+      render();
+    }
+  }catch(e){ /* ignore, try again next tick */ }
+  finally{ polling = false; }
+}
+setInterval(pollData, POLL_MS);
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) pollData(); });
+window.addEventListener('focus', pollData);
+
+/* ---------- Photos ---------- */
+function compressImage(file){
+  return new Promise((resolve, reject)=>{
+    const reader = new FileReader();
+    reader.onerror = ()=>reject(new Error('Could not read image'));
+    reader.onload = ()=>{
+      const img = new Image();
+      img.onerror = ()=>reject(new Error('Invalid image file'));
+      img.onload = ()=>{
+        const scale = Math.min(1, MAX_PHOTO_DIM / Math.max(img.width, img.height));
+        const w = Math.round(img.width*scale), h = Math.round(img.height*scale);
+        const c = document.createElement('canvas'); c.width=w; c.height=h;
+        const ctx = c.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,w,h); ctx.drawImage(img,0,0,w,h);
+        resolve(c.toDataURL('image/jpeg', PHOTO_QUALITY));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function handleFiles(files){
+  const rowId = photoTargetId;
+  const list = Array.from(files||[]).filter(f=>f.type.indexOf('image/')===0);
+  if(!rowId || !list.length) return;
+  for(const f of list){
+    const tmp = uid();
+    try{
+      const dataUrl = await compressImage(f);
+      (state.pending[rowId] = state.pending[rowId] || []).push({ tmp, src: dataUrl });
+      render();
+      const out = await uploadPhoto(dataUrl);
+      const row = findRow(rowId);
+      if(row){ localPhotos[out.fileId] = dataUrl; row.photos.push(out.fileId); markDay(row.date); }
+      else deletePhoto(out.fileId).catch(()=>{});
+    }catch(e){
+      state.error = 'Photo upload failed: ' + e.message;
+    }
+    state.pending[rowId] = (state.pending[rowId] || []).filter(p=>p.tmp !== tmp);
+    render();
+  }
+}
+
+function pendingCount(){ return Object.values(state.pending).reduce((n,a)=>n+a.length, 0); }
+
+/* ---------- Tabs / rows ---------- */
+function activeTab(){ return state.tabs.find(t=>t.id===state.activeId) || null; }
+
+function addTab(name, extra){
+  const today = todayISO();
+  const t = makeTab({ id:uid(), created:today, buyer:name, date:today, ...(extra || {}) });
+  state.tabs.push(t);
+  state.activeId = t.id;
+  state.addOpen = false; state.addOther = false; state.error = '';
+  markDay(t.created); render();
+  return t;
+}
+
+/* All tab -> Revise: open a new tab for the selected buyer that holds the rows currently shown, to keep adding / editing */
+function revise(){
+  const b = state.filter.buyer;
+  if(!b){ state.error = 'Select a buyer first, then press Revise.'; render(); return; }
+  const { from, to } = allRange();
+  addTab(b, { factory: state.filter.factory, filter:{ from, to, buyer:b, factory:state.filter.factory } });
+}
+
+function addRow(newSection){
+  const tab = activeTab(); if(!tab) return;
+  const view = tabView(tab);
+  const last = view[view.length-1];
+  // continue the previous section block only when it was entered in this tab for the same date and factory
+  const same = !newSection && last && last.tabId === tab.id && last.date === tab.date && last.factory === tab.factory;
+  const r = makeRow({ tabId:tab.id, buyer:tab.buyer, date:tab.date, factory:tab.factory,
+    gid: same ? last.gid : '', section: same ? last.section : '', sectionOther: same ? last.sectionOther : '' });
+  state.rows.push(r);
+  markDay(r.date); render();
+  const ta = document.querySelector('textarea.f-fnd[data-id="' + r.id + '"]'); if(ta) ta.focus();
+}
+
+function autosize(el){ el.style.height='auto'; el.style.height = Math.max(43, el.scrollHeight) + 'px'; applyScroll(); }
+
+/* From 6 rows up: show a vertical scrollbar inside the table and freeze the header rows */
+const SCROLL_FROM_ROWS = 6;
+function applyScroll(){
+  const wrap = document.querySelector('.sheet-wrap'); if(!wrap) return;
+  const table = wrap.querySelector('table.sheet'); if(!table) return;
+  const hr = table.tHead.rows;
+  const h1 = hr[0].offsetHeight;
+  Array.from(hr[1].cells).forEach(c => c.style.top = h1 + 'px');   // 2nd header row sticks under the title row
+  const tb = table.tBodies[0].rows;
+  if(tb.length < SCROLL_FROM_ROWS){ wrap.style.maxHeight = ''; return; }
+  let h = hr[0].offsetHeight + hr[1].offsetHeight;
+  for(let i=0;i<SCROLL_FROM_ROWS;i++) h += tb[i].offsetHeight;
+  wrap.style.maxHeight = (h + 2) + 'px';
+}
+
+
+/* ---------- Export Excel (exports what the current tab shows) ---------- */
+async function fetchPhoto(fileId){
+  try{
+    const res = await fetch(photoSrc(fileId));
+    if(!res.ok) return null;
+    const blob = await res.blob();
+    if(!blob.type || blob.type.indexOf('image/')!==0) return null;
+    const bmp = await createImageBitmap(blob);
+    return { buffer: await blob.arrayBuffer(), ext: blob.type.indexOf('png')>=0 ? 'png' : 'jpeg', w: bmp.width, h: bmp.height };
+  }catch(e){ return null; }
+}
+
+function buildSheet(wb, name, titleText, auditor, rows, withBuyer, imgs){
+  const cols = withBuyer ? ['no','date','buyer','factory','section','finding','photo'] : ['no','date','factory','section','finding','photo'];
+  const NC = cols.length;
+  const widths = { no:6.14, date:12.14, buyer:14, factory:14, section:12.14, finding:45.57, photo:31.14 };
+  const labels = { no:'No.', date:'Date', buyer:'Buyer', factory:'Factory', section:'Section', finding:'Finding', photo:'Photo' };
+  const ws = wb.addWorksheet(name, {
+    pageSetup:{ paperSize:9, orientation:'portrait', fitToPage:true, fitToWidth:1, fitToHeight:0,
+      margins:{ left:0.39, right:0.39, top:0.39, bottom:0.39, header:0.31, footer:0.31 } }
+  });
+  ws.columns = cols.map(k => ({ width: widths[k] }));
+  const PHOTO_COL = NC;                         // 1-based
+  const COL_D_PX = 31.14*7 + 5, BOX_H = 87, GAP = 3;
+  const FONT = { name:'Calibri', size:11 };
+  const thin = { style:'thin', color:{argb:'FF000000'} }, med = { style:'medium', color:{argb:'FF000000'} };
+  const aud = auditor === null ? 0 : 1;         // optional "Auditor" line above the table
+  const HDR = 2 + aud;                          // header row of the table
+
+  // Row 1: title  (Reason + "Finding")
+  ws.mergeCells(1, 1, 1, NC);
+  const t = ws.getCell(1, 1);
+  t.value = titleText;
+  t.font = { name:'Calibri', size:15, bold:true };
+  t.alignment = { horizontal:'center', vertical:'middle' };
+  ws.getRow(1).height = 31.5;
+
+  // Row 2: Auditor
+  if(aud){
+    ws.mergeCells(2, 1, 2, NC);
+    const a = ws.getCell(2, 1);
+    a.value = 'Auditor: ' + (auditor || '');
+    a.font = { ...FONT, bold:true };
+    a.alignment = { horizontal:'left', vertical:'middle' };
+    ws.getRow(2).height = 21;
+  }
+
+  // Column headers
+  cols.forEach((k,i)=>{
+    const c = ws.getCell(HDR, i+1);
+    c.value = labels[k];
+    c.font = { ...FONT, bold:true, color:{ argb:'FFFFFFFF' } };
+    c.alignment = { horizontal:'center', vertical:'middle', wrapText:true };
+    c.fill = { type:'pattern', pattern:'solid', fgColor:{ argb:'FF2F6FED' } };
+    c.border = { top:med, bottom:med, left:(i===0?med:thin), right:(i===NC-1?med:thin) };
+  });
+  ws.getRow(HDR).height = 31.5;
+
+  // Data rows
+  const placements = [];
+  const groups = [];   // [startRow, endRow, section]
+  rows.forEach((r, i)=>{
+    const rn = i + HDR + 1;
+    const isStart = i===0 || rows[i-1].gid !== r.gid;
+    const isEnd = i===rows.length-1 || rows[i+1].gid !== r.gid;
+    if(isStart) groups.push([rn, rn, secLabel(r)]); else groups[groups.length-1][1] = rn;
+
+    // row height: enough for wrapped text and stacked photos
+    const textLines = String(r.finding||'').split('\n').reduce((n,l)=> n + Math.max(1, Math.ceil(l.length/48)), 0);
+    const textPt = textLines*15 + 8;
+    const ok = r.photos.filter(p => imgs[p]);
+    const photoPt = ok.length ? (ok.length*(BOX_H+GAP)+GAP)*0.75 : 0;
+    const ht = Math.max(67.5, textPt, photoPt);
+    ws.getRow(rn).height = ht;
+
+    cols.forEach((k,i2)=>{
+      const ci = i2 + 1;
+      const c = ws.getCell(rn, ci);
+      if(k==='no') c.value = { formula:'ROW()-' + HDR, result:i+1 };
+      else if(k==='date') c.value = fmtShort(r.date);
+      else if(k==='buyer') c.value = r.buyer;
+      else if(k==='factory') c.value = r.factory || '';
+      else if(k==='finding') c.value = r.finding || '';
+      else if(k==='photo') c.value = '';
+      c.font = FONT;
+      c.alignment = { horizontal: k==='finding' ? 'left' : 'center', vertical:'middle', wrapText:true };
+      c.border = {
+        left: ci===1 ? med : thin, right: ci===NC ? med : thin,
+        top: isStart ? med : thin, bottom: isEnd ? med : thin
+      };
+    });
+
+    // photos (stacked vertically inside the Photo column)
+    let k = 0;
+    r.photos.forEach(p=>{
+      const im = imgs[p];
+      if(!im){
+        const link = ws.getCell(rn, PHOTO_COL);
+        const url = location.origin + photoSrc(p);
+        link.value = { text:'Photo (open link)', hyperlink:url };
+        link.font = { ...FONT, color:{argb:'FF0563C1'}, underline:true };
+        return;
+      }
+      const sc = Math.min((COL_D_PX-8)/im.w, BOX_H/im.h);
+      const w = Math.round(im.w*sc), h = Math.round(im.h*sc);
+      const id = wb.addImage({ buffer: im.buffer, extension: im.ext });
+      const rowPx = ht/0.75;
+      const topPx = GAP + k*(BOX_H+GAP) + (BOX_H-h)/2 + (ok.length===1 ? (rowPx-BOX_H-2*GAP)/2 : 0);
+      placements.push({ id, col: (PHOTO_COL-1) + (COL_D_PX-w)/2/COL_D_PX, row: (rn-1) + Math.max(0, topPx)/rowPx, w, h });
+      k++;
+    });
+  });
+
+  // merge Section cells per group
+  const sCol = cols.indexOf('section') + 1;
+  groups.forEach(([a,b,sec])=>{
+    if(b>a) ws.mergeCells(a,sCol,b,sCol);
+    const c = ws.getCell(a,sCol);
+    c.value = sec || '';
+    c.font = FONT;
+    c.alignment = { horizontal:'center', vertical:'middle', wrapText:true };
+    for(let rr=a; rr<=b; rr++){
+      ws.getCell(rr,sCol).border = { left:thin, right:thin, top: rr===a ? med : thin, bottom: rr===b ? med : thin };
+    }
+  });
+
+  placements.forEach(p => ws.addImage(p.id, { tl:{ col:p.col, row:p.row }, ext:{ width:p.w, height:p.h }, editAs:'oneCell' }));
+}
+
+async function exportExcel(){
+  const btn = document.getElementById('exportBtn');
+  if(typeof ExcelJS === 'undefined'){ state.error = 'Excel library failed to load. Check your connection and refresh.'; render(); return; }
+  const isAll = state.activeId === 'all';
+  const tab = activeTab();
+  if(!isAll && !tab){ state.error = 'Nothing to export.'; render(); return; }
+  if(btn){ btn.disabled = true; btn.innerHTML = 'Exporting...'; }
+  state.error = '';
+  try{
+    let rows, name, titleText, auditor, withBuyer, fname;
+    if(isAll){
+      rows = allRows();
+      const { from, to } = allRange();
+      const span = from === to ? fmtShort(from) : fmtShort(from) + ' - ' + fmtShort(to);
+      name = 'All'; auditor = null; withBuyer = !state.filter.buyer;
+      titleText = 'Finding (' + span + ')';
+      fname = 'Finding_' + span.replace(/\//g,'-') + (state.filter.buyer ? '_' + state.filter.buyer : '') + (state.filter.factory ? '_' + state.filter.factory : '');
+    }else{
+      rows = tabView(tab);
+      name = tab.buyer.replace(/[\\\/\?\*\[\]:]/g, '-').slice(0, 31) || 'Sheet1';
+      auditor = tab.auditor; withBuyer = false;
+      titleText = titleFor(tab);
+      fname = titleText + '_' + tab.buyer;
+    }
+    // download the photos of this view first (in parallel)
+    const imgs = {};
+    const ids = [...new Set(rows.flatMap(r => r.photos))];
+    await Promise.all(ids.map(async id => { imgs[id] = await fetchPhoto(id); }));
+
+    const wb = new ExcelJS.Workbook();
+    buildSheet(wb, name, titleText, auditor, rows, withBuyer, imgs);
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fname.replace(/[\\/:*?"<>|]+/g,'_') + '.xlsx';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+
+    const missing = ids.filter(id => !imgs[id]).length;
+    if(missing) state.error = missing + ' photo(s) could not be embedded; a link was added in the Photo cell instead.';
+  }catch(e){
+    state.error = 'Export failed: ' + e.message;
+  }
+  render();
+}
+
+/* ---------- Render ---------- */
+function photoCell(r, editable, pend){
+  const hasPhotos = r.photos.length || pend.length;
+  return `${hasPhotos ? `<div class="photo-grid">
+      ${r.photos.map((p,k)=>`<div class="pwrap"><img src="${localPhotos[p] || photoSrc(p,600)}" class="ph" data-fid="${esc(p)}" alt="Photo" loading="lazy">${editable ? `<button class="px" data-id="${r.id}" data-k="${k}" title="Remove photo">&times;</button>` : ''}</div>`).join('')}
+      ${pend.map(p=>`<div class="pwrap uploading"><img src="${p.src}" alt="Uploading"><div class="badge">Uploading...</div></div>`).join('')}
+    </div>` : ''}
+    ${editable ? `<div class="photo-btns">
+      <button class="btn btn-sm upBtn" data-id="${r.id}">&#128193; Upload</button>
+      <button class="btn btn-sm camBtn" data-id="${r.id}">&#128247; Camera</button>
+    </div>` : ''}`;
+}
+
+function render(){
+  const app = document.getElementById('app');
+  const sx = window.scrollX, sy = window.scrollY;
+  const header = `
+    <div class="app-header">
+      <span>Factory Checking Recap</span>
+      <div class="header-right">
+        <span class="sync-pill" id="syncPill">${state.status.text ? `<span class="dot ${state.status.kind}"></span>${esc(state.status.text)}` : ''}</span>
+        ${(state.loaded && !state.loading && !NOT_CONFIGURED) ? '<button class="btn btn-sm btn-green" id="exportBtn">&#11015; Export Excel</button>' : ''}
+      </div>
+    </div>`;
+
+  if(NOT_CONFIGURED){
+    app.innerHTML = header + `<div class="panel"><div class="empty-state">Setup needed: paste your Apps Script Web App URL into <b>GAS_API_URL</b> near the top of the script.</div></div>`;
+    return;
+  }
+  if(state.loading || !state.loaded){
+    app.innerHTML = header + `<div class="panel"><div class="empty-state">${state.loading ? 'Loading data...' : esc(state.loadError)}
+      ${(!state.loading) ? '<div style="margin-top:14px;"><button class="btn btn-steel" id="retryBtn">Retry</button></div>' : ''}</div></div>`;
+    const rb = document.getElementById('retryBtn'); if(rb) rb.onclick = loadData;
+    return;
+  }
+
+  const tT = todayTabs();
+  if(state.activeId !== 'all' && !tT.some(t=>t.id===state.activeId)) state.activeId = 'all';
+  const isAll = state.activeId === 'all';
+  const tab = isAll ? null : tT.find(t=>t.id===state.activeId);
+
+  // All is always first, then the tabs of today A -> Z
+  const tabsHtml = `<div class="tab ${isAll?'active':''}" data-id="all"><span class="tlabel">All</span></div>` + tT.map(t => `
+    <div class="tab ${t.id===state.activeId?'active':''}" data-id="${t.id}">
+      <span class="tlabel">${esc(t.buyer)}</span>
+      <button class="tx" data-id="${t.id}" title="Close tab">&times;</button>
+    </div>`).join('');
+
+  const addCtl = state.addOpen
+    ? (state.addOther
+        ? '<input type="text" id="teamOther" class="team-sel" placeholder="Enter buyer...">'
+        : `<select id="teamSel" class="team-sel"><option value="" selected disabled>Select team</option>${BUYERS.map(b=>`<option value="${esc(b)}">${esc(b)}</option>`).join('')}</select>`)
+    : '';
+
+  // table columns: No. | Date | (Buyer, All tab with no buyer picked) | Factory | Section | Finding | Photo
+  let panel = '';
+  if(isAll){
+    const { from, to } = allRange();
+    const list = allRows();
+    const withBuyer = !state.filter.buyer;
+    const NC = withBuyer ? 7 : 6;
+    let body = '';
+    list.forEach((r, i)=>{
+      const isStart = i===0 || list[i-1].gid !== r.gid;
+      let span = 0;
+      if(isStart){ for(let j=i; j<list.length && list[j].gid===r.gid; j++) span++; }
+      body += `<tr class="band-${i%2} ${isStart?'gstart':''}">
+        <td class="cell num">${i+1}</td>
+        <td class="cell dte">${esc(fmtShort(r.date))}</td>
+        ${withBuyer ? `<td class="cell txt c">${esc(r.buyer)}</td>` : ''}
+        <td class="cell txt c">${esc(r.factory)}</td>
+        ${isStart ? `<td class="cell sec txt c" rowspan="${span}">${esc(secLabel(r))}</td>` : ''}
+        <td class="cell txt">${esc(r.finding)}</td>
+        <td class="cell pho">${photoCell(r, false, [])}</td>
+      </tr>`;
+    });
+    panel = `
+      <div class="meta-row">
+        <label class="field">From <input type="date" id="fFrom" value="${esc(from)}"></label>
+        <label class="field">To <input type="date" id="fTo" value="${esc(to)}"></label>
+        <label class="field">Buyer <select id="fBuyer"><option value="">All buyers</option>${allBuyerList().map(b=>`<option value="${esc(b)}"${b===state.filter.buyer?' selected':''}>${esc(b)}</option>`).join('')}</select></label>
+        <label class="field">Factory <select id="fFactory"><option value="">All factories</option>${FACTORIES.map(f=>`<option value="${esc(f)}"${f===state.filter.factory?' selected':''}>${esc(f)}</option>`).join('')}</select></label>
+        <button class="btn btn-steel btn-sm push" id="reviseBtn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg> Revise</button>
+      </div>
+      <div class="sheet-wrap">
+        <table class="sheet" style="min-width:860px">
+          <colgroup><col style="width:50px"><col style="width:96px">${withBuyer ? '<col style="width:120px">' : ''}<col style="width:110px"><col style="width:130px"><col><col style="width:240px"></colgroup>
+          <thead>
+            <tr><th colspan="${NC}" class="title-cell"><div class="title-text">Finding</div></th></tr>
+            <tr><th class="col">No.</th><th class="col">Date</th>${withBuyer ? '<th class="col">Buyer</th>' : ''}<th class="col">Factory</th><th class="col">Section</th><th class="col">Finding</th><th class="col">Photo</th></tr>
+          </thead>
+          <tbody>${body}</tbody>
+        </table>
+      </div>
+      ${list.length ? '' : '<div class="empty-state">No entries for this selection.</div>'}`;
+  }else{
+    const view = tabView(tab);
+    let body = '';
+    view.forEach((r, i)=>{
+      const isStart = i===0 || view[i-1].gid !== r.gid;
+      let span = 0;
+      if(isStart){ for(let j=i; j<view.length && view[j].gid===r.gid; j++) span++; }
+      const pend = state.pending[r.id] || [];
+      const secOpts = '<option value=""' + (r.section ? '' : ' selected') + ' disabled>Select section</option>'
+        + (r.section && SECTIONS.indexOf(r.section) < 0 ? `<option value="${esc(r.section)}" selected>${esc(r.section)}</option>` : '')
+        + SECTIONS.map(s => `<option value="${esc(s)}"${s===r.section?' selected':''}>${esc(s)}</option>`).join('');
+      body += `<tr class="band-${i%2} ${isStart?'gstart':''}">
+        <td class="cell num">${i+1}</td>
+        <td class="cell dte">${esc(fmtShort(r.date))}</td>
+        <td class="cell txt c">${esc(r.factory)}</td>
+        ${isStart ? `<td class="cell sec" rowspan="${span}"><select class="f-sec" data-gid="${r.gid}">${secOpts}</select>${r.section==='Other' ? `<input type="text" class="f-other" data-gid="${r.gid}" placeholder="Enter section..." value="${esc(r.sectionOther)}">` : ''}</td>` : ''}
+        <td class="cell fnd"><textarea class="f-fnd" data-id="${r.id}" placeholder="Type finding here..." rows="1">${esc(r.finding)}</textarea></td>
+        <td class="cell pho">${photoCell(r, true, pend)}</td>
+        <td class="delcol"><button class="btn btn-sm btn-red del" data-id="${r.id}" title="Delete row">&times;</button></td>
+      </tr>`;
+    });
+    panel = `
+      <div class="meta-row">
+        <label class="field">Date <input type="date" id="tDate" value="${esc(tab.date)}"></label>
+        <label class="field">Factory <select id="tFactory"><option value=""${tab.factory?'':' selected'} disabled>Select factory</option>${FACTORIES.map(f=>`<option value="${esc(f)}"${f===tab.factory?' selected':''}>${esc(f)}</option>`).join('')}</select></label>
+        <label class="field">Auditor <input type="text" id="tAuditor" placeholder="Auditor" value="${esc(tab.auditor)}"></label>
+        <label class="field">Reason <input type="text" id="tReason" placeholder="Reason" value="${esc(tab.reason)}"></label>
+      </div>
+      <div class="sheet-wrap">
+        <table class="sheet">
+          <colgroup><col style="width:56px"><col style="width:96px"><col style="width:110px"><col style="width:140px"><col><col style="width:240px"><col style="width:34px"></colgroup>
+          <thead>
+            <tr><th colspan="6" class="title-cell"><div class="title-text" id="tblTitle">${esc(titleFor(tab))}</div></th><th class="delcol"></th></tr>
+            <tr><th class="col">No.</th><th class="col">Date</th><th class="col">Factory</th><th class="col">Section</th><th class="col">Finding</th><th class="col">Photo</th><th class="delcol"></th></tr>
+          </thead>
+          <tbody>${body}</tbody>
+        </table>
+      </div>
+      <div class="toolbar">
+        <button class="btn btn-steel" id="addRowBtn">+ Add row</button>
+        <button class="btn" id="addSecBtn">+ Add new section</button>
+      </div>
+`;
+  }
+
+  const delTab = state.tabs.find(t=>t.id===state.confirmTabId);
+  const confirmText = state.confirmTabId
+    ? `Delete the ${esc(delTab ? delTab.buyer : '')} tab and the entries added in it?`
+    : 'Are you sure you want to delete this row?';
+
+  app.innerHTML = header + `
+    <div class="tabbar">
+      <div class="tabs">${tabsHtml}</div>
+      <div class="tabbar-right">${addCtl}<button class="btn btn-steel btn-sm" id="addTeamBtn">+ Add Team</button></div>
+    </div>
+    <div class="panel">
+      ${panel}
+      ${state.error ? `<div class="inline-msg" id="errMsg">&#9888; ${esc(state.error)}</div>` : ''}
+    </div>
+
+    ${(state.confirmDeleteId || state.confirmTabId) ? `
+    <div class="modal-overlay"><div class="modal-box">
+      <p>${confirmText}</p>
+      <div class="modal-actions"><button class="btn btn-danger" id="delYes">Yes</button><button class="btn" id="delNo">No</button></div>
+    </div></div>` : ''}
+
+    ${state.viewerSrc ? `
+    <div class="modal-overlay" id="viewerOverlay"><div class="modal-box viewer">
+      <img src="${state.viewerSrc}" alt="Photo preview"><button class="btn" id="viewerClose">Close</button>
+    </div></div>` : ''}
+  `;
+
+  const $ = id => document.getElementById(id);
+  const on = (id, ev, fn) => { const el = $(id); if(el) el[ev] = fn; };
+
+  document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{ if(state.activeId!==t.dataset.id){ state.activeId = t.dataset.id; state.error = ''; render(); } });
+  document.querySelectorAll('.tx').forEach(b=>b.onclick=e=>{      // close = hide the tab only; its entries stay in the All tab
+    e.stopPropagation();
+    const t = state.tabs.find(x=>x.id===b.dataset.id);
+    if(t){ t.closed = true; if(state.activeId === t.id) state.activeId = 'all'; markDay(t.created); render(); }
+  });
+
+  // Add Team: a dropdown appears on the left of the button; picking a team adds a tab with that name
+  on('addTeamBtn', 'onclick', ()=>{
+    state.addOpen = !state.addOpen; state.addOther = false; render();
+    const c = $('teamSel'); if(c) c.focus();
+  });
+  on('teamSel', 'onchange', e => {
+    if(e.target.value === 'Other'){ state.addOther = true; render(); const o = $('teamOther'); if(o) o.focus(); }
+    else addTab(e.target.value);
+  });
+  on('teamOther', 'onchange', e => {
+    const name = e.target.value.trim();
+    if(name) addTab(name); else { state.addOpen = false; state.addOther = false; render(); }
+  });
+  on('teamOther', 'onkeydown', e => { if(e.key === 'Escape'){ state.addOpen = false; state.addOther = false; render(); } });
+
+  if(isAll){
+    on('fFrom', 'onchange', e => { state.filter.from = e.target.value || null; render(); });
+    on('fTo', 'onchange', e => { state.filter.to = e.target.value || null; render(); });
+    on('fBuyer', 'onchange', e => { state.filter.buyer = e.target.value; state.error = ''; render(); });
+    on('fFactory', 'onchange', e => { state.filter.factory = e.target.value; render(); });
+    on('reviseBtn', 'onclick', revise);
+  }else{
+    on('tDate', 'onchange', e => { tab.date = e.target.value || todayISO(); markDay(tab.created); });
+    on('tFactory', 'onchange', e => { tab.factory = e.target.value; markDay(tab.created); });
+    on('tAuditor', 'oninput', e => { tab.auditor = e.target.value; markDay(tab.created); });
+    on('tReason', 'oninput', e => { tab.reason = e.target.value; markDay(tab.created); const t = $('tblTitle'); if(t) t.textContent = titleFor(tab); });
+
+    document.querySelectorAll('textarea').forEach(autosize);
+    document.querySelectorAll('textarea.f-fnd').forEach(ta=>{
+      ta.oninput = ()=>{ const r = findRow(ta.dataset.id); if(r){ r.finding = ta.value; markDay(r.date); } autosize(ta); };
+    });
+    document.querySelectorAll('select.f-sec').forEach(sel=>{
+      sel.onchange = ()=>{
+        state.rows.forEach(r=>{ if(r.gid===sel.dataset.gid){ r.section = sel.value; markDay(r.date); } });
+        render();
+        if(sel.value==='Other'){ const o = document.querySelector('input.f-other[data-gid="'+sel.dataset.gid+'"]'); if(o) o.focus(); }
+      };
+    });
+    document.querySelectorAll('input.f-other').forEach(inp=>{
+      inp.oninput = ()=>{ state.rows.forEach(r=>{ if(r.gid===inp.dataset.gid){ r.sectionOther = inp.value; markDay(r.date); } }); };
+    });
+
+    document.querySelectorAll('.upBtn').forEach(b=>b.onclick=()=>{ photoTargetId=b.dataset.id; $('fileUpload').click(); });
+    document.querySelectorAll('.camBtn').forEach(b=>b.onclick=()=>{ photoTargetId=b.dataset.id; $('fileCamera').click(); });
+    document.querySelectorAll('.px').forEach(b=>b.onclick=(e)=>{
+      e.stopPropagation();
+      const r = findRow(b.dataset.id);
+      if(!r) return;
+      const [fid] = r.photos.splice(+b.dataset.k, 1);
+      markDay(r.date); render();
+      if(fid) deletePhoto(fid).catch(()=>{});
+    });
+    document.querySelectorAll('.del').forEach(b=>b.onclick=()=>{ state.confirmDeleteId = b.dataset.id; render(); });
+
+    on('addRowBtn', 'onclick', ()=>addRow(false));
+    on('addSecBtn', 'onclick', ()=>addRow(true));
+  }
+  document.querySelectorAll('.ph').forEach(im=>im.onclick=()=>{ state.viewerSrc = photoSrc(im.dataset.fid, 2000); render(); });
+  on('exportBtn', 'onclick', exportExcel);
+
+  if($('delYes')) $('delYes').onclick = ()=>{
+    if(state.confirmTabId){
+      const t = state.tabs.find(x=>x.id===state.confirmTabId);
+      if(t){
+        const gone = state.rows.filter(r=>r.tabId===t.id);            // only what was entered in this tab
+        gone.forEach(r => { r.photos.forEach(fid => deletePhoto(fid).catch(()=>{})); markDay(r.date); });
+        state.rows = state.rows.filter(r=>gone.indexOf(r) < 0);
+        state.tabs = state.tabs.filter(x=>x!==t);
+        if(state.activeId === t.id) state.activeId = 'all';
+        markDay(t.created);
+      }
+      state.confirmTabId = null; render();
+      return;
+    }
+    const row = findRow(state.confirmDeleteId);
+    if(row){
+      row.photos.forEach(fid => deletePhoto(fid).catch(()=>{}));
+      state.rows = state.rows.filter(r=>r!==row);
+      markDay(row.date);
+    }
+    state.confirmDeleteId = null; render();
+  };
+  if($('delNo')) $('delNo').onclick = ()=>{ state.confirmDeleteId=null; state.confirmTabId=null; render(); };
+  if($('viewerClose')) $('viewerClose').onclick = ()=>{ state.viewerSrc=null; render(); };
+  if($('viewerOverlay')) $('viewerOverlay').onclick = e=>{ if(e.target.id==='viewerOverlay'){ state.viewerSrc=null; render(); } };
+
+  document.querySelectorAll('.ph').forEach(im=>im.addEventListener('load', applyScroll));
+  applyScroll();
+  window.scrollTo(sx, sy);
+}
+
+document.getElementById('fileUpload').onchange = e => { handleFiles(e.target.files); e.target.value=''; };
+document.getElementById('fileCamera').onchange = e => { handleFiles(e.target.files); e.target.value=''; };
+
+window.addEventListener('beforeunload', e => {
+  if(dirty || saving || pendingCount()){ e.preventDefault(); e.returnValue = ''; }
+});
+
+if(NOT_CONFIGURED){ state.loading = false; render(); } else { loadData(); }
+</script>
+</body>
+</html>
