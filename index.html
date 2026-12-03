@@ -748,7 +748,7 @@ function render(){
         <label class="field">To <input type="date" id="fTo" value="${esc(to)}"></label>
         <label class="field">Buyer <select id="fBuyer"><option value="">All buyers</option>${allBuyerList().map(b=>`<option value="${esc(b)}"${b===state.filter.buyer?' selected':''}>${esc(b)}</option>`).join('')}</select></label>
         <label class="field">Factory <select id="fFactory"><option value="">All factories</option>${FACTORIES.map(f=>`<option value="${esc(f)}"${f===state.filter.factory?' selected':''}>${esc(f)}</option>`).join('')}</select></label>
-        <button class="btn btn-steel btn-sm push" id="reviseBtn">Revise</button>
+        <button class="btn btn-steel btn-sm push" id="reviseBtn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg> Revise</button>
       </div>
       <div class="sheet-wrap">
         <table class="sheet" style="min-width:860px">
