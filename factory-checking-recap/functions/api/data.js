@@ -1,7 +1,8 @@
 // POST /api/data   body: { action: 'getData', since? } | { action: 'saveData', data: { days: { 'yyyy-mm-dd': {tabs, rows} | null } } }
-// Bindings (Pages > Settings > Bindings):  DB = D1 database,  PHOTOS = R2 bucket
+// Bindings (Pages > Settings > Bindings):  DB = D1 database (holds data AND photos)
 
-const RETENTION_MONTHS = 6;
+const RETENTION_MONTHS = 3;
+const PHOTO_RETENTION_MONTHS = 1;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_DAY_JSON = 1500000;   // D1 row limit is 2 MB
 
@@ -52,29 +53,19 @@ async function saveData(env, ctx, data) {
   return reply({ success: true, version: ver });
 }
 
-// Retention: once a day (triggered by the first save of the day) delete days older than 6 months and their photos
+// Retention: once a day (triggered by the first save of the day)
+//  - photos older than PHOTO_RETENTION_MONTHS are deleted (frees D1 space; the text rows stay)
+//  - days older than RETENTION_MONTHS are deleted
 async function maybeCleanup(env) {
   const today = new Date().toISOString().slice(0, 10);
   const last = await env.DB.prepare("SELECT value FROM meta WHERE key = 'cleanup'").first('value');
   if (last === today) return;
   await env.DB.prepare("INSERT INTO meta (key, value) VALUES ('cleanup', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(today).run();
 
-  const d = new Date();
-  d.setUTCMonth(d.getUTCMonth() - RETENTION_MONTHS);
-  const cutoff = d.toISOString().slice(0, 10);
-  const { results } = await env.DB.prepare('SELECT day, json FROM days WHERE day < ?').bind(cutoff).all();
-  if (!results.length) return;
-
-  const ids = [];
-  for (const r of results) {
-    try {
-      const o = JSON.parse(r.json);
-      (o.rows || []).forEach(x => (x.photos || []).forEach(id => { if (typeof id === 'string') ids.push(id); }));
-    } catch (e) { /* ignore a broken day */ }
-  }
-  for (let i = 0; i < ids.length; i += 500) await env.PHOTOS.delete(ids.slice(i, i + 500));
+  const cut = (months) => { const d = new Date(); d.setUTCMonth(d.getUTCMonth() - months); return d.toISOString().slice(0, 10); };
   await env.DB.batch([
-    env.DB.prepare('DELETE FROM days WHERE day < ?').bind(cutoff),
+    env.DB.prepare('DELETE FROM photos WHERE day < ?').bind(cut(PHOTO_RETENTION_MONTHS)),
+    env.DB.prepare('DELETE FROM days WHERE day < ?').bind(cut(RETENTION_MONTHS)),
     setVersion(env, String(Date.now()))
   ]);
 }
