@@ -646,6 +646,7 @@ function buildSheet(wb, name, titleText, auditor, rows, withBuyer, imgs){
     });
   };
   mergeCol('date', r => fmtShort(r.date));
+  mergeCol('buyer', r => r.buyer || '');
   mergeCol('factory', r => r.factory || '');
   mergeCol('section', r => secLabel(r) || '');
 
@@ -772,7 +773,7 @@ function render(){
       body += `<tr class="band-${i%2} ${isStart?'gstart':''}">
         <td class="cell num">${i+1}</td>
         ${isStart ? `<td class="cell dte" rowspan="${span}">${esc(fmtShort(r.date))}</td>` : ''}
-        ${withBuyer ? `<td class="cell txt c">${esc(r.buyer)}</td>` : ''}
+        ${withBuyer && isStart ? `<td class="cell txt c" rowspan="${span}">${esc(r.buyer)}</td>` : ''}
         ${isStart ? `<td class="cell txt c" rowspan="${span}">${esc(r.factory)}</td>` : ''}
         ${isStart ? `<td class="cell sec txt c" rowspan="${span}">${esc(secLabel(r))}</td>` : ''}
         <td class="cell txt">${esc(r.finding)}</td>
