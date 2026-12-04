@@ -583,7 +583,7 @@ function buildSheet(wb, name, titleText, auditor, rows, withBuyer, imgs){
     const rn = i + HDR + 1;
     const isStart = i===0 || rows[i-1].gid !== r.gid;
     const isEnd = i===rows.length-1 || rows[i+1].gid !== r.gid;
-    if(isStart) groups.push([rn, rn, secLabel(r)]); else groups[groups.length-1][1] = rn;
+    if(isStart) groups.push([rn, rn, r]); else groups[groups.length-1][1] = rn;
 
     // row height: enough for wrapped text and stacked photos
     const textLines = String(r.finding||'').split('\n').reduce((n,l)=> n + Math.max(1, Math.ceil(l.length/48)), 0);
@@ -631,18 +631,23 @@ function buildSheet(wb, name, titleText, auditor, rows, withBuyer, imgs){
     });
   });
 
-  // merge Section cells per group
-  const sCol = cols.indexOf('section') + 1;
-  groups.forEach(([a,b,sec])=>{
-    if(b>a) ws.mergeCells(a,sCol,b,sCol);
-    const c = ws.getCell(a,sCol);
-    c.value = sec || '';
-    c.font = FONT;
-    c.alignment = { horizontal:'center', vertical:'middle', wrapText:true };
-    for(let rr=a; rr<=b; rr++){
-      ws.getCell(rr,sCol).border = { left:thin, right:thin, top: rr===a ? med : thin, bottom: rr===b ? med : thin };
-    }
-  });
+  // merge Date, Factory and Section cells per group (same section block = same date and factory)
+  const mergeCol = (key, valueOf) => {
+    const col = cols.indexOf(key) + 1; if(!col) return;
+    groups.forEach(([a,b,first])=>{
+      if(b>a) ws.mergeCells(a,col,b,col);
+      const c = ws.getCell(a,col);
+      c.value = valueOf(first);
+      c.font = FONT;
+      c.alignment = { horizontal:'center', vertical:'middle', wrapText:true };
+      for(let rr=a; rr<=b; rr++){
+        ws.getCell(rr,col).border = { left:thin, right:thin, top: rr===a ? med : thin, bottom: rr===b ? med : thin };
+      }
+    });
+  };
+  mergeCol('date', r => fmtShort(r.date));
+  mergeCol('factory', r => r.factory || '');
+  mergeCol('section', r => secLabel(r) || '');
 
   placements.forEach(p => ws.addImage(p.id, { tl:{ col:p.col, row:p.row }, ext:{ width:p.w, height:p.h }, editAs:'oneCell' }));
 }
@@ -711,6 +716,9 @@ function photoCell(r, editable, pend){
 function render(){
   const app = document.getElementById('app');
   const sx = window.scrollX, sy = window.scrollY;
+  const wrapNow = document.querySelector('.sheet-wrap');
+  const scrollKey = state.activeId + '|' + (state.activeId === 'all' ? JSON.stringify(state.filter) : '');
+  const keepScroll = (wrapNow && state.scrollKey === scrollKey) ? { top: wrapNow.scrollTop, left: wrapNow.scrollLeft } : null;
   const header = `
     <div class="app-header">
       <span>Factory Checking Recap</span>
@@ -763,9 +771,9 @@ function render(){
       if(isStart){ for(let j=i; j<list.length && list[j].gid===r.gid; j++) span++; }
       body += `<tr class="band-${i%2} ${isStart?'gstart':''}">
         <td class="cell num">${i+1}</td>
-        <td class="cell dte">${esc(fmtShort(r.date))}</td>
+        ${isStart ? `<td class="cell dte" rowspan="${span}">${esc(fmtShort(r.date))}</td>` : ''}
         ${withBuyer ? `<td class="cell txt c">${esc(r.buyer)}</td>` : ''}
-        <td class="cell txt c">${esc(r.factory)}</td>
+        ${isStart ? `<td class="cell txt c" rowspan="${span}">${esc(r.factory)}</td>` : ''}
         ${isStart ? `<td class="cell sec txt c" rowspan="${span}">${esc(secLabel(r))}</td>` : ''}
         <td class="cell txt">${esc(r.finding)}</td>
         <td class="cell pho">${photoCell(r, false, [])}</td>
@@ -803,8 +811,8 @@ function render(){
         + SECTIONS.map(s => `<option value="${esc(s)}"${s===r.section?' selected':''}>${esc(s)}</option>`).join('');
       body += `<tr class="band-${i%2} ${isStart?'gstart':''}">
         <td class="cell num">${i+1}</td>
-        <td class="cell dte">${esc(fmtShort(r.date))}</td>
-        <td class="cell txt c">${esc(r.factory)}</td>
+        ${isStart ? `<td class="cell dte" rowspan="${span}">${esc(fmtShort(r.date))}</td>` : ''}
+        ${isStart ? `<td class="cell txt c" rowspan="${span}">${esc(r.factory)}</td>` : ''}
         ${isStart ? `<td class="cell sec" rowspan="${span}"><select class="f-sec" data-gid="${r.gid}">${secOpts}</select>${r.section==='Other' ? `<input type="text" class="f-other" data-gid="${r.gid}" placeholder="Enter section..." value="${esc(r.sectionOther)}">` : ''}</td>` : ''}
         <td class="cell fnd"><textarea class="f-fnd" data-id="${r.id}" placeholder="Type finding here..." rows="1">${esc(r.finding)}</textarea></td>
         <td class="cell pho">${photoCell(r, true, pend)}</td>
@@ -968,6 +976,21 @@ function render(){
   }));
   applyScroll();
   window.scrollTo(sx, sy);
+  state.scrollKey = scrollKey;
+  if(keepScroll) restoreTableScroll(keepScroll);
+}
+
+/* Put the table back where it was. Photos load after the render and change the row heights, so the position is
+   re-applied as they load, until the user scrolls the table themselves. */
+let scrollRestore = null;
+function restoreTableScroll(pos){
+  const wrap = document.querySelector('.sheet-wrap'); if(!wrap) return;
+  const token = scrollRestore = { pos, until: Date.now() + 3000 };
+  const apply = ()=>{ if(scrollRestore !== token || Date.now() > token.until) return; wrap.scrollTop = pos.top; wrap.scrollLeft = pos.left; };
+  apply();
+  wrap.querySelectorAll('img').forEach(im=>{ if(!im.complete){ im.addEventListener('load', apply); im.addEventListener('error', apply); } });
+  const stop = ()=>{ if(scrollRestore === token) scrollRestore = null; };
+  ['wheel','touchmove','keydown','mousedown'].forEach(ev=>wrap.addEventListener(ev, stop, { once:true, passive:true }));
 }
 
 document.getElementById('fileUpload').onchange = e => { handleFiles(e.target.files); e.target.value=''; };
