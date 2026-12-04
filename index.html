@@ -155,8 +155,8 @@ const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov
 const NOT_CONFIGURED = false;
 
 const BUYERS = ['A&F','AEO','Pink',"Carter's",'CostCo','Cotton-On','Target','Uniqlo','Wal-Mart','Lab','Other'];
-const FACTORIES = ['Factory 1','Factory 2','Factory 3','Factory 4','Factory 6','Factory 7'];
-const SECTIONS = ['Unloading','Fabric WH','ACC WH','CAD','Cutting','Sample Room','Sewing Line','Endline QC','Ironing','Finishing QC','Tagging','MD','Folding','Packing','Drying Room','Carton Storage','Mezzanine','Stain Removal','Mending Room','QA Room','Mechanic Room','Loading','Lab','Other'];
+const FACTORIES = ['Factory 1','Factory 2','Factory 3','Factory 4','Factory 6','Factory 7','Office'];
+const SECTIONS = ['Unloading','Fabric WH','ACC WH','CAD','Cutting','Sample Room','Sewing Line','Endline QC','Ironing','Finishing QC','Tagging','MD','Folding','Packing','Drying Room','Carton Storage','Mezzanine','Stain Removal','Mending Room','QA Room','Mechanic Room','Loading','Lab','Other','Office'];
 function secLabel(r){ return r.section==='Other' ? (r.sectionOther || 'Other') : r.section; }
 function buyerIdx(b){ const i = BUYERS.indexOf(b); return i < 0 ? 99 : i; }
 
