@@ -546,6 +546,7 @@ function buildSheet(wb, name, titleText, auditor, rows, withBuyer, imgs){
   const thin = { style:'thin', color:{argb:'FF000000'} }, med = { style:'medium', color:{argb:'FF000000'} };
   const aud = auditor === null ? 0 : 1;         // optional "Auditor" line above the table
   const HDR = 2 + aud;                          // header row of the table
+  ws.views = [{ state:'frozen', ySplit: HDR, xSplit: 0 }];   // freeze the title, Auditor and column-header rows
 
   // Row 1: title  (Reason + "Finding")
   ws.mergeCells(1, 1, 1, NC);
