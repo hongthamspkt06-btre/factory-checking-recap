@@ -216,7 +216,28 @@ function matchFilter(r, f){
 }
 /* rows of a tab: the ones entered in it, plus (Revise tabs) every row that matches the filter it was opened with */
 function tabView(tab){
-  return state.rows.filter(r => r.tabId === tab.id || (tab.filter && matchFilter(r, tab.filter))).slice().sort(dateSort);
+  return arrange(state.rows.filter(r => r.tabId === tab.id || (tab.filter && matchFilter(r, tab.filter))), false);
+}
+/* Display / export order: date, (buyer in the All tab), then Factory in the order it was first entered,
+   then Section in the order of the Section dropdown, then the order the rows were entered.
+   A section block (same gid) always stays together; a block whose section is not chosen yet waits at the end of its factory. */
+function secIdx(r){ if(!r.section) return 1000; const i = SECTIONS.indexOf(r.section); return i < 0 ? 500 : i; }
+function arrange(list, withBuyer){
+  const pos = new Map(); state.rows.forEach((r,i)=>pos.set(r.id, i));
+  const fRank = {}, gRank = {};
+  const fKey = r => r.date + '|' + (withBuyer ? r.buyer : '') + '|' + r.factory;
+  list.forEach(r=>{
+    const i = pos.get(r.id), fk = fKey(r);
+    if(!(fk in fRank) || i < fRank[fk]) fRank[fk] = i;
+    if(!(r.gid in gRank) || i < gRank[r.gid]) gRank[r.gid] = i;
+  });
+  return list.slice().sort((a,c)=>
+    dateSort(a,c)
+    || (withBuyer ? (buyerIdx(a.buyer) - buyerIdx(c.buyer) || (a.buyer < c.buyer ? -1 : a.buyer > c.buyer ? 1 : 0)) : 0)
+    || fRank[fKey(a)] - fRank[fKey(c)]
+    || secIdx(a) - secIdx(c)
+    || gRank[a.gid] - gRank[c.gid]
+    || pos.get(a.id) - pos.get(c.id));
 }
 function latestDate(){ let m = ''; state.rows.forEach(r=>{ if(r.date > m) m = r.date; }); return m || todayISO(); }
 function allRange(){
@@ -227,8 +248,7 @@ function allRange(){
 }
 function allRows(){
   const { from, to } = allRange();
-  return state.rows.filter(r => matchFilter(r, { from, to, buyer:state.filter.buyer, factory:state.filter.factory }))
-    .slice().sort((a,c)=> dateSort(a,c) || buyerIdx(a.buyer) - buyerIdx(c.buyer) || (a.buyer < c.buyer ? -1 : a.buyer > c.buyer ? 1 : 0));
+  return arrange(state.rows.filter(r => matchFilter(r, { from, to, buyer:state.filter.buyer, factory:state.filter.factory })), true);
 }
 function allBuyerList(){
   const extra = []; state.rows.forEach(r=>{ if(r.buyer && BUYERS.indexOf(r.buyer)<0 && extra.indexOf(r.buyer)<0) extra.push(r.buyer); });
@@ -468,10 +488,11 @@ function revise(){
 
 function addRow(newSection){
   const tab = activeTab(); if(!tab) return;
-  const view = tabView(tab);
-  const last = view[view.length-1];
-  // continue the previous section block only when it was entered in this tab for the same date and factory
-  const same = !newSection && last && last.tabId === tab.id && last.date === tab.date && last.factory === tab.factory;
+  // the newest row entered in this tab (the display is sorted, so the last shown row is not necessarily the newest)
+  let last = null;
+  for(let i = state.rows.length - 1; i >= 0; i--){ if(state.rows[i].tabId === tab.id){ last = state.rows[i]; break; } }
+  // continue that section block only when it has the same date and factory as the top row now
+  const same = !newSection && last && last.date === tab.date && last.factory === tab.factory;
   const r = makeRow({ tabId:tab.id, buyer:tab.buyer, date:tab.date, factory:tab.factory,
     gid: same ? last.gid : '', section: same ? last.section : '', sectionOther: same ? last.sectionOther : '' });
   state.rows.push(r);
