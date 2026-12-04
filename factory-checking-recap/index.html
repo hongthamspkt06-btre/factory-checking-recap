@@ -155,8 +155,8 @@ const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov
 const NOT_CONFIGURED = false;
 
 const BUYERS = ['A&F','AEO','Pink',"Carter's",'CostCo','Cotton-On','Target','Uniqlo','Wal-Mart','Lab','Other'];
-const FACTORIES = ['Factory 1','Factory 2','Factory 3','Factory 4','Factory 6','Factory 7'];
-const SECTIONS = ['Unloading','Fabric WH','ACC WH','CAD','Cutting','Sample Room','Sewing Line','Endline QC','Ironing','Finishing QC','Tagging','MD','Folding','Packing','Drying Room','Carton Storage','Mezzanine','Stain Removal','Mending Room','QA Room','Mechanic Room','Loading','Lab','Other'];
+const FACTORIES = ['Factory 1','Factory 2','Factory 3','Factory 4','Factory 6','Factory 7','Office'];
+const SECTIONS = ['Unloading','Fabric WH','ACC WH','CAD','Cutting','Sample Room','Sewing Line','Endline QC','Ironing','Finishing QC','Tagging','MD','Folding','Packing','Drying Room','Carton Storage','Mezzanine','Stain Removal','Mending Room','QA Room','Mechanic Room','Loading','Lab','Other','Office'];
 function secLabel(r){ return r.section==='Other' ? (r.sectionOther || 'Other') : r.section; }
 function buyerIdx(b){ const i = BUYERS.indexOf(b); return i < 0 ? 99 : i; }
 
@@ -353,16 +353,28 @@ async function flushSave(){
 }
 
 /* ---------- Live sync: pick up changes made on other devices ---------- */
-const POLL_MS = 15000;
-let polling = false;
+/* How often this device asks the server for changes made elsewhere:
+   every 5 s between 08:00 and 17:00 (device local time), every 30 min outside those hours. */
+const POLL_FAST_MS = 5000, POLL_SLOW_MS = 30 * 60 * 1000, WORK_FROM = 8, WORK_TO = 17;
+function pollInterval(){ const h = new Date().getHours(); return (h >= WORK_FROM && h < WORK_TO) ? POLL_FAST_MS : POLL_SLOW_MS; }
+const IDLE_MS = 2 * 60 * 1000;      // stop asking the server after 2 min without mouse / keyboard / touch
+let polling = false, lastPollAt = 0, lastActivity = Date.now();
+function isIdle(){ return Date.now() - lastActivity > IDLE_MS; }
+['pointerdown','pointermove','keydown','wheel','touchstart','scroll'].forEach(ev=>
+  window.addEventListener(ev, ()=>{
+    const wasIdle = isIdle(); lastActivity = Date.now();
+    if(wasIdle) pollData(true);       // woke up: catch up once, then resume the normal schedule
+  }, { passive:true, capture:true }));
 function busy(){
   const ae = document.activeElement;
   const typing = ae && (ae.tagName==='TEXTAREA' || ae.tagName==='INPUT' || ae.tagName==='SELECT');
   return dirty || saving || pendingCount() > 0 || typing || state.addOpen || state.confirmDeleteId || state.confirmTabId || state.viewerSrc;
 }
-async function pollData(){
+async function pollData(fromEvent){
   if(NOT_CONFIGURED || !state.loaded || polling || document.hidden || busy()) return;
-  polling = true;
+  if(isIdle() && fromEvent !== true) return;   // nobody is touching this screen: no requests
+  if(fromEvent === true && Date.now() - lastPollAt < pollInterval()) return;   // switching tabs must not bypass the schedule
+  polling = true; lastPollAt = Date.now();
   try{
     const out = await api({ action:'getData', since: state.version });   // server answers "unchanged" almost instantly
     if(out.unchanged) return;
@@ -376,9 +388,15 @@ async function pollData(){
   }catch(e){ /* ignore, try again next tick */ }
   finally{ polling = false; }
 }
-setInterval(pollData, POLL_MS);
-document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) pollData(); });
-window.addEventListener('focus', pollData);
+(function pollLoop(){
+  // re-check every 5 s; outside working hours only a request every 30 min actually goes out
+  setTimeout(async ()=>{
+    if(Date.now() - lastPollAt >= pollInterval() - 500) await pollData();
+    pollLoop();
+  }, POLL_FAST_MS);
+})();
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) pollData(true); });
+window.addEventListener('focus', ()=>pollData(true));
 
 /* ---------- Photos ---------- */
 function compressImage(file){
@@ -405,12 +423,13 @@ async function handleFiles(files){
   const rowId = photoTargetId;
   const list = Array.from(files||[]).filter(f=>f.type.indexOf('image/')===0);
   if(!rowId || !list.length) return;
-  for(const f of list){
-    const tmp = uid();
+  // show every chosen photo at once (before compressing / uploading), then process them one by one
+  const jobs = list.map(f=>({ f, tmp: uid(), src: URL.createObjectURL(f) }));
+  jobs.forEach(j=>{ (state.pending[rowId] = state.pending[rowId] || []).push({ tmp:j.tmp, src:j.src }); });
+  render();
+  for(const j of jobs){
     try{
-      const dataUrl = await compressImage(f);
-      (state.pending[rowId] = state.pending[rowId] || []).push({ tmp, src: dataUrl });
-      render();
+      const dataUrl = await compressImage(j.f);
       const out = await uploadPhoto(dataUrl);
       const row = findRow(rowId);
       if(row){ localPhotos[out.fileId] = dataUrl; row.photos.push(out.fileId); markDay(row.date); }
@@ -418,7 +437,8 @@ async function handleFiles(files){
     }catch(e){
       state.error = 'Photo upload failed: ' + e.message;
     }
-    state.pending[rowId] = (state.pending[rowId] || []).filter(p=>p.tmp !== tmp);
+    state.pending[rowId] = (state.pending[rowId] || []).filter(p=>p.tmp !== j.tmp);
+    URL.revokeObjectURL(j.src);
     render();
   }
 }
