@@ -163,7 +163,7 @@ const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov
 const NOT_CONFIGURED = false;
 
 const BUYERS = ['A&F','AEO','Pink',"Carter's",'CostCo','Cotton-On','Target','Uniqlo','Wal-Mart','Lab','Other'];
-const FACTORIES = ['Factory 1','Factory 2','Factory 3','Factory 4','Factory 6','Factory 7','Office'];
+const FACTORIES = ['Factory 1','Factory 2','Factory 3','Factory 4','Factory 6','Factory 7','Office','Other'];
 const SECTIONS = ['Unloading','Fabric WH','ACC WH','CAD','Cutting','Sample Room','Sewing Line','Endline QC','Ironing','Finishing QC','Tagging','MD','Folding','Packing','Drying Room','Carton Storage','Mezzanine','Stain Removal','Mending Room','QA Room','Mechanic Room','Loading','Lab','Other','Office'];
 function secLabel(r){ return r.section==='Other' ? (r.sectionOther || 'Other') : r.section; }
 function buyerIdx(b){ const i = BUYERS.indexOf(b); return i < 0 ? 99 : i; }
@@ -190,7 +190,7 @@ function makeTab(o){
   o = o || {};
   const f = o.filter && typeof o.filter === 'object' ? { from:o.filter.from || '', to:o.filter.to || '', buyer:o.filter.buyer || '', factory:o.filter.factory || '' } : null;
   return { id:o.id || uid(), created:o.created || '', buyer:o.buyer || '', date:o.date || o.created || '', factory:o.factory || '',
-           auditor:o.auditor || '', reason:o.reason || '', filter:f, closed:!!o.closed };
+           auditor:o.auditor || '', reason:o.reason || '', filter:f, closed:!!o.closed, facOther:!!o.facOther };
 }
 function photoSrc(fileId){ return '/api/photo/' + encodeURIComponent(fileId); }
 
@@ -258,6 +258,11 @@ function allRows(){
   const { from, to } = allRange();
   return arrange(state.rows.filter(r => matchFilter(r, { from, to, buyer:state.filter.buyer, factory:state.filter.factory })), true);
 }
+function allFactoryList(){
+  const extra = []; state.rows.forEach(r=>{ if(r.factory && FACTORIES.indexOf(r.factory)<0 && extra.indexOf(r.factory)<0) extra.push(r.factory); });
+  return FACTORIES.filter(f=>f!=='Other').concat(extra.sort());
+}
+function facIsOther(tab){ return !!(tab.facOther || (tab.factory && FACTORIES.indexOf(tab.factory) < 0)); }
 function allBuyerList(){
   const extra = []; state.rows.forEach(r=>{ if(r.buyer && BUYERS.indexOf(r.buyer)<0 && extra.indexOf(r.buyer)<0) extra.push(r.buyer); });
   return BUYERS.filter(b=>b!=='Other').concat(extra.sort());
@@ -282,7 +287,7 @@ function snapshot(tabs, rows){ return JSON.stringify([tabs, rows]); }
 
 function dayPayload(date){
   const tabs = state.tabs.filter(t=>t.created===date).map(t=>({
-    id:t.id, buyer:t.buyer, date:t.date, factory:t.factory, auditor:t.auditor, reason:t.reason, filter:t.filter, closed:t.closed
+    id:t.id, buyer:t.buyer, date:t.date, factory:t.factory, auditor:t.auditor, reason:t.reason, filter:t.filter, closed:t.closed, facOther:t.facOther
   }));
   const rows = state.rows.filter(r=>r.date===date).map(r=>({
     id:r.id, gid:r.gid, tabId:r.tabId, buyer:r.buyer, factory:r.factory, section:r.section, sectionOther:r.sectionOther, finding:r.finding, photos:r.photos
@@ -806,7 +811,7 @@ function render(){
         <label class="field">From <input type="date" id="fFrom" value="${esc(from)}"></label>
         <label class="field">To <input type="date" id="fTo" value="${esc(to)}"></label>
         <label class="field">Buyer <select id="fBuyer"><option value="">All buyers</option>${allBuyerList().map(b=>`<option value="${esc(b)}"${b===state.filter.buyer?' selected':''}>${esc(b)}</option>`).join('')}</select></label>
-        <label class="field">Factory <select id="fFactory"><option value="">All factories</option>${FACTORIES.map(f=>`<option value="${esc(f)}"${f===state.filter.factory?' selected':''}>${esc(f)}</option>`).join('')}</select></label>
+        <label class="field">Factory <select id="fFactory"><option value="">All factories</option>${allFactoryList().map(f=>`<option value="${esc(f)}"${f===state.filter.factory?' selected':''}>${esc(f)}</option>`).join('')}</select></label>
         <button class="btn btn-steel btn-sm push" id="reviseBtn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.83 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"/></svg> Revise</button>
       </div>
       <div class="sheet-wrap">
@@ -844,7 +849,7 @@ function render(){
     panel = `
       <div class="meta-row">
         <label class="field">Date <input type="date" id="tDate" value="${esc(tab.date)}"></label>
-        <label class="field">Factory <select id="tFactory"><option value=""${tab.factory?'':' selected'} disabled>Select factory</option>${FACTORIES.map(f=>`<option value="${esc(f)}"${f===tab.factory?' selected':''}>${esc(f)}</option>`).join('')}</select></label>
+        <label class="field">Factory <select id="tFactory"><option value=""${(tab.factory || facIsOther(tab))?'':' selected'} disabled>Select factory</option>${FACTORIES.map(f=>`<option value="${esc(f)}"${(facIsOther(tab) ? f==='Other' : f===tab.factory)?' selected':''}>${esc(f)}</option>`).join('')}</select>${facIsOther(tab) ? `<input type="text" id="tFactoryOther" placeholder="Enter factory..." value="${esc(tab.factory)}">` : ''}</label>
         <label class="field">Auditor <input type="text" id="tAuditor" placeholder="Auditor" value="${esc(tab.auditor)}"></label>
         <label class="field">Reason <input type="text" id="tReason" placeholder="Reason" value="${esc(tab.reason)}"></label>
       </div>
@@ -925,7 +930,13 @@ function render(){
     on('reviseBtn', 'onclick', revise);
   }else{
     on('tDate', 'onchange', e => { tab.date = e.target.value || todayISO(); markDay(tab.created); });
-    on('tFactory', 'onchange', e => { tab.factory = e.target.value; markDay(tab.created); });
+    on('tFactory', 'onchange', e => {
+      if(e.target.value === 'Other'){ tab.facOther = true; tab.factory = ''; }
+      else { tab.facOther = false; tab.factory = e.target.value; }
+      markDay(tab.created); render();
+      if(tab.facOther){ const o = $('tFactoryOther'); if(o) o.focus(); }
+    });
+    on('tFactoryOther', 'oninput', e => { tab.factory = e.target.value; markDay(tab.created); });
     on('tAuditor', 'oninput', e => { tab.auditor = e.target.value; markDay(tab.created); });
     on('tReason', 'oninput', e => { tab.reason = e.target.value; markDay(tab.created); const t = $('tblTitle'); if(t) t.textContent = titleFor(tab); });
 
