@@ -550,7 +550,7 @@ function buildSheet(wb, name, titleText, auditor, rows, withBuyer, imgs){
   const SLOT_CHARS = 31.14;                     // one photo slot = the old Photo column width
   const MAX_SLOTS = 8;                          // Excel columns top out at 255 characters
   const perLine = Math.min(MAX_SLOTS, Math.max(1, ...rows.map(r => r.photos.length)));
-  const widths = { no:6.14, date:12.14, buyer:14, factory:14, section:12.14, finding:45.57, photo:(perLine * (SLOT_CHARS*7+5) - 5) / 7 };
+  const widths = { no:6.14, date:14, buyer:14, factory:14, section:14, finding:45.57, photo:(perLine * (SLOT_CHARS*7+5) - 5) / 7 };
   const labels = { no:'No.', date:'Date', buyer:'Buyer', factory:'Factory', section:'Section', finding:'Finding', photo:'Photo' };
   const ws = wb.addWorksheet(name, {
     pageSetup:{ paperSize:9, orientation:'portrait', fitToPage:true, fitToWidth:1, fitToHeight:0,
